@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "ROBEMA MFUMO — Mfumo wa Matokeo ya Shule",
+  "short_name": "ROBEMA MFUMO",
+  "description": "Mfumo wa kisasa wa usimamizi wa mitihani, alama, tathmini ya ufaulu, na ripoti za wanafunzi.",
+  "theme_color": "#061816",
+  "background_color": "#061816",
+  "display": "standalone",
+  "orientation": "any",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

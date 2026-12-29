@@ -1,0 +1,6 @@
+{
+  "name": "Mfumo wa Matokeo ya Shule",
+  "description": "Mfumo wa kisasa wa usimamizi wa mitihani, alama, tathmini ya ufaulu, na ripoti za wanafunzi (Awali hadi Darasa la VII).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
