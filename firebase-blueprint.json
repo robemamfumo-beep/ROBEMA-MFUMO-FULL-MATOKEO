@@ -550,6 +550,64 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PublicWebsiteDoc": {
+      "title": "PublicWebsiteDoc",
+      "description": "Publicly readable website configuration (results links, library guides, contact info, banner, images) managed by Super Admin",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contact": {
+          "type": "object",
+          "description": "Public contact details (phone1, phone2, whatsapp, email, address)"
+        },
+        "images": {
+          "type": "object",
+          "description": "Optional public heroImage and aboutImage URLs or compressed data URLs (max 350000 chars each)"
+        },
+        "noticeBanner": {
+          "type": "object",
+          "description": "Optional bilingual featured notice banner"
+        },
+        "library": {
+          "type": "array",
+          "description": "Public digital library items/guides (max 40)"
+        },
+        "resultLinks": {
+          "type": "array",
+          "description": "Public exam results links grouped by category (primary, secondary, region, district, other; max 80)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "contact",
+        "images",
+        "noticeBanner",
+        "library",
+        "resultLinks",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -600,6 +658,12 @@
         "$ref": "#/entities/GlobalSettingsDoc"
       },
       "description": "Super Admin global grading system and exam type configuration"
+    },
+    "/publicWebsite/{docId}": {
+      "schema": {
+        "$ref": "#/entities/PublicWebsiteDoc"
+      },
+      "description": "Public website settings document (main) readable by visitors and writable only by verified admins"
     }
   }
 }

@@ -326,6 +326,63 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidPublicWebsiteDoc(data, docId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'contact', 'images', 'noticeBanner',
+          'library', 'resultLinks', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'contact', 'images', 'noticeBanner',
+          'library', 'resultLinks', 'createdAt', 'updatedAt'
+        ])
+        && data.id == docId
+        && docId == 'main'
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.contact is map
+        && data.contact.size() <= 8
+        && data.images is map
+        && data.images.size() <= 4
+        && (!('heroImage' in data.images) || (data.images.heroImage is string && data.images.heroImage.size() <= 350000))
+        && (!('aboutImage' in data.images) || (data.images.aboutImage is string && data.images.aboutImage.size() <= 350000))
+        && data.noticeBanner is map
+        && data.noticeBanner.size() <= 10
+        && data.library is list
+        && data.library.size() <= 40
+        && (data.library.size() == 0 || data.library[0] is map)
+        && data.resultLinks is list
+        && data.resultLinks.size() <= 80
+        && (data.resultLinks.size() == 0 || (
+          data.resultLinks[0] is map
+          && data.resultLinks[0].keys().hasAll(['id', 'category', 'titleSw', 'titleEn', 'subtitleSw', 'subtitleEn', 'year', 'url'])
+          && data.resultLinks[0].keys().hasOnly(['id', 'category', 'titleSw', 'titleEn', 'subtitleSw', 'subtitleEn', 'year', 'url'])
+          && data.resultLinks[0].id is string
+          && data.resultLinks[0].id.size() >= 1
+          && data.resultLinks[0].id.size() <= 64
+          && data.resultLinks[0].category in ['primary', 'secondary', 'region', 'district', 'other']
+          && data.resultLinks[0].titleSw is string
+          && data.resultLinks[0].titleSw.size() <= 140
+          && data.resultLinks[0].titleEn is string
+          && data.resultLinks[0].titleEn.size() <= 140
+          && data.resultLinks[0].subtitleSw is string
+          && data.resultLinks[0].subtitleSw.size() <= 220
+          && data.resultLinks[0].subtitleEn is string
+          && data.resultLinks[0].subtitleEn.size() <= 220
+          && data.resultLinks[0].year is string
+          && data.resultLinks[0].year.size() <= 16
+          && data.resultLinks[0].url is string
+          && data.resultLinks[0].url.size() >= 1
+          && data.resultLinks[0].url.size() <= 500
+          && (
+            data.resultLinks[0].url.matches('^https?://.*')
+            || data.resultLinks[0].url.matches('^/([^/].*)?$')
+          )
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // ==================== COLLECTIONS ====================
     match /admins/{uid} {
       allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
@@ -590,6 +647,29 @@ service cloud.firestore {
       allow delete: if isValidId(uid)
         && isVerifiedUser()
         && (request.auth.uid == uid || isAdmin());
+    }
+
+    match /publicWebsite/{docId} {
+      allow get: if isValidId(docId) && docId == 'main';
+      allow list: if false;
+
+      allow create: if isValidId(docId)
+        && isAdmin()
+        && isValidPublicWebsiteDoc(incoming(), docId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(docId)
+        && isAdmin()
+        && isValidPublicWebsiteDoc(incoming(), docId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'contact', 'images', 'noticeBanner', 'library', 'resultLinks', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(docId) && isAdmin();
     }
   }
 }

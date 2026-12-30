@@ -3,6 +3,7 @@ import {
   Award,
   BookOpen,
   Check,
+  Cloud,
   ExternalLink,
   Image as ImageIcon,
   Loader2,
@@ -16,12 +17,22 @@ import {
 } from 'lucide-react';
 import { Lang } from '../i18n/translations';
 import {
+  auth as firebaseAuth,
+  onAuthStateChanged,
+  signInWithGoogleForCloudSync,
+  type FirebaseUser,
+} from '../firebase';
+import {
   DEFAULT_WEBSITE_SETTINGS,
   WebsiteLibraryItem,
   WebsiteResultCategory,
   WebsiteResultLink,
   WebsiteSettings,
 } from '../types/website';
+import {
+  loadPublicWebsiteSettings,
+  savePublicWebsiteSettings,
+} from '../utils/websiteSettingsCloud';
 
 interface ServerAnnouncementSummary {
   id: string;
@@ -43,7 +54,7 @@ interface WebsiteSettingsPanelProps {
 
 type PanelTab = 'results' | 'notices' | 'images' | 'contact' | 'library';
 
-async function compressImageFile(file: File, maxWidth = 1440, quality = 0.82): Promise<string> {
+async function compressImageFile(file: File, maxWidth = 1120, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
     const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
     if (!allowed.includes(file.type.toLowerCase())) {
@@ -191,25 +202,23 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   // Results link editor
   const [resultDraft, setResultDraft] = useState<WebsiteResultLink>(EMPTY_RESULT_LINK);
   const [editingResultId, setEditingResultId] = useState<string | null>(null);
+  const [cloudUser, setCloudUser] = useState<FirebaseUser | null>(
+    () => firebaseAuth.currentUser
+  );
+  const [connectingCloud, setConnectingCloud] = useState(false);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(firebaseAuth, (user) => {
+      setCloudUser(user);
+    });
+    return () => unsub();
+  }, []);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/public/website-settings', {
-        headers: { Accept: 'application/json' },
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { settings?: WebsiteSettings };
-        if (data.settings) {
-          setSettings({
-            ...DEFAULT_WEBSITE_SETTINGS,
-            ...data.settings,
-            resultLinks: Array.isArray(data.settings.resultLinks)
-              ? data.settings.resultLinks
-              : [],
-          });
-        }
-      }
+      const loaded = await loadPublicWebsiteSettings();
+      setSettings(loaded);
     } catch {
       // Keep defaults
     } finally {
@@ -244,23 +253,10 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   const persistSettings = async (nextSettings: WebsiteSettings, successMsg?: string) => {
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/website-settings', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify(nextSettings),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        settings?: WebsiteSettings;
-        error?: string;
-      };
-      if (!res.ok || !data.settings) {
+      const result = await savePublicWebsiteSettings(nextSettings, authToken);
+      if (!result.ok || !result.settings) {
         onNotify(
-          data.error ||
+          result.error ||
             (lang === 'sw'
               ? 'Imeshindikana kuhifadhi mipangilio ya tovuti.'
               : 'Could not save website settings.'),
@@ -268,14 +264,23 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
         );
         return false;
       }
-      setSettings(data.settings);
-      onNotify(
-        successMsg ||
-          (lang === 'sw'
-            ? 'Mipangilio ya tovuti imehifadhiwa.'
-            : 'Website settings saved successfully.'),
-        'success'
-      );
+      setSettings(result.settings);
+      if (result.savedToCloud) {
+        onNotify(
+          successMsg ||
+            (lang === 'sw'
+              ? 'Mipangilio ya tovuti imehifadhiwa kwenye Cloud.'
+              : 'Website settings saved to Cloud.'),
+          'success'
+        );
+      } else {
+        onNotify(
+          lang === 'sw'
+            ? 'Imehifadhiwa kwa muda tu — unganisha Google Cloud hapa chini ili idumu kwenye tovuti.'
+            : 'Saved temporarily — connect Google Cloud below so it persists permanently online.',
+          'error'
+        );
+      }
       return true;
     } catch {
       onNotify(
@@ -287,6 +292,29 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConnectCloud = async () => {
+    setConnectingCloud(true);
+    try {
+      await signInWithGoogleForCloudSync();
+      onNotify(
+        lang === 'sw'
+          ? 'Google Cloud imeunganishwa! Sasa hifadhi link zako zidumu kwenye tovuti.'
+          : 'Google Cloud connected! Save your links now to persist them permanently.',
+        'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify(
+        lang === 'sw'
+          ? `Imeshindikana kuunganisha Google Cloud: ${msg}`
+          : `Failed to connect Google Cloud: ${msg}`,
+        'error'
+      );
+    } finally {
+      setConnectingCloud(false);
     }
   };
 
@@ -590,6 +618,32 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
           ? 'Dhibiti matangazo ya mfumo mzima, notice maalum, picha za ukurasa wa mbele, mawasiliano na vitabu/makala za Maktaba ya tovuti ya umma.'
           : 'Manage system-wide announcements, special notice banner, homepage images, contact details, and public Library books/articles.'}
       </p>
+
+      {!cloudUser && (
+        <div className="rounded-xl border border-amber-300/80 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-amber-900 dark:text-amber-100 leading-relaxed max-w-xl">
+            <span className="font-bold">
+              {lang === 'sw' ? 'Google Cloud haijaunganishwa:' : 'Google Cloud not connected:'}
+            </span>{' '}
+            {lang === 'sw'
+              ? 'Unganisha akaunti yako ya Google ya Admin ili link za matokeo na mipangilio ya tovuti zihifadhiwe moja kwa moja na kuonekana kwa wote.'
+              : 'Connect your admin Google account so results links and website settings are saved permanently and visible to everyone.'}
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleConnectCloud()}
+            disabled={connectingCloud}
+            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#025C47] hover:bg-[#024838] text-white text-xs font-bold cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            {connectingCloud ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Cloud className="h-3.5 w-3.5" />
+            )}
+            <span>{lang === 'sw' ? 'Unganisha Google' : 'Connect Google'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Segmented Tabs */}
       <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#061A16] border border-slate-200 dark:border-teal-500/25">

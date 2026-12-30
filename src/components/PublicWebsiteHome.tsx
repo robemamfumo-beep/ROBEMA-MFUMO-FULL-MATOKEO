@@ -32,6 +32,7 @@ import {
   WebsiteResultLink,
   WebsiteSettings,
 } from '../types/website';
+import { loadPublicWebsiteSettings } from '../utils/websiteSettingsCloud';
 import heroCampusImg from '../assets/images/robema_hero_campus_1798647271648.jpg';
 import aboutEducationImg from '../assets/images/robema_about_education_1798647272088.jpg';
 
@@ -273,19 +274,14 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
     return () => document.removeEventListener('keydown', handleKey);
   }, [openAnnouncement, openGuide]);
 
-  // Load live Website Settings configured by Super Admin in Settings -> Website Settings
+  // Load live Website Settings from Firestore (with API fallback)
   useEffect(() => {
     let cancelled = false;
     const loadSite = async () => {
       try {
-        const res = await fetch('/api/public/website-settings', {
-          headers: { Accept: 'application/json' },
-        });
-        const ct = res.headers.get('content-type') || '';
-        if (!res.ok || !ct.toLowerCase().includes('application/json')) return;
-        const data = (await res.json()) as { settings?: WebsiteSettings };
-        if (!cancelled && data.settings) {
-          setSiteSettings(data.settings);
+        const loaded = await loadPublicWebsiteSettings();
+        if (!cancelled) {
+          setSiteSettings(loaded);
         }
       } catch {
         // Keep defaults gracefully
