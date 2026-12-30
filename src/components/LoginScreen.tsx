@@ -839,13 +839,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         }),
       });
 
-      const data = (await res.json()) as {
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.toLowerCase().includes('application/json');
+      const data = (isJson ? await res.json().catch(() => ({})) : {}) as {
         token?: string;
         user?: AuthUser;
         error?: string;
         code?: string;
         needsSetup?: boolean;
       };
+
+      if (!isJson) {
+        setError(
+          lang === 'sw'
+            ? 'Seva ya mfumo (API) haijapatikana. Hakikisha Vercel imeunganisha api/index.ts na Environment Variables (ADMIN_USERNAME na ADMIN_PASSWORD).'
+            : 'Backend API is not reachable. Ensure the server API and environment variables (ADMIN_USERNAME and ADMIN_PASSWORD) are properly configured.'
+        );
+        return;
+      }
 
       if (!res.ok || !data.token || !data.user) {
         if (res.status === 400 && data.needsSetup === true) {

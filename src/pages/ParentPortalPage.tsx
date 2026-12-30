@@ -722,12 +722,23 @@ export const ParentPortalPage: React.FC<ParentPortalPageProps> = ({
           }),
         });
 
-        const data = (await res.json().catch(() => ({}))) as {
+        const contentType = res.headers.get('content-type') || '';
+        const isJson = contentType.toLowerCase().includes('application/json');
+        const data = (isJson ? await res.json().catch(() => ({})) : {}) as {
           token?: string;
           user?: AuthUser;
           error?: string;
           code?: string;
         };
+
+        if (!isJson) {
+          setStaffLoginError(
+            lang === 'sw'
+              ? 'Seva ya mfumo (API) haijapatikana. Hakikisha seva na Environment Variables zimesanidiwa.'
+              : 'Backend API is not reachable. Please verify server and environment configuration.'
+          );
+          return;
+        }
 
         if (!res.ok || !data.token || !data.user) {
           if (res.status === 403 && data.code === 'USER_DISABLED') {

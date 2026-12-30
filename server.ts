@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
+import os from 'os';
 import path from 'path';
 import dotenv from 'dotenv';
 import express from 'express';
@@ -10,7 +11,12 @@ import QRCode from 'qrcode';
 dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : IS_VERCEL
+    ? path.join(os.tmpdir(), 'robema-data')
+    : path.resolve(process.cwd(), '.data');
 const SCHOOLS_DIR = path.resolve(DATA_DIR, 'schools');
 const AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
 const BRANDING_FILE = path.join(DATA_DIR, 'branding.json');
@@ -3298,7 +3304,7 @@ function toPublicStaffUser(u: StaffUserRecord) {
   };
 }
 
-async function startServer() {
+export async function createApp(options: { listen?: boolean } = {}): Promise<express.Express> {
   ensureDataDirs();
   const app = express();
   app.set('trust proxy', 1);
@@ -11640,8 +11646,8 @@ async function startServer() {
     });
   });
 
-  // Dev Vite middleware vs Production static serving
-  if (process.env.NODE_ENV !== 'production') {
+  // Dev Vite middleware vs Production static serving (skipped on Vercel where CDN serves dist/)
+  if (process.env.NODE_ENV !== 'production' && !IS_VERCEL) {
     const { createServer: createViteServer } = await import('vite');
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
@@ -11679,7 +11685,7 @@ async function startServer() {
     }
 
     app.use(vite.middlewares);
-  } else {
+  } else if (!IS_VERCEL) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(
       express.static(distDir, {
@@ -11735,9 +11741,28 @@ async function startServer() {
     });
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Mfumo wa Matokeo server running on http://0.0.0.0:${PORT}`);
-  });
+  if (options.listen !== false) {
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      console.log(`Mfumo wa Matokeo server running on http://0.0.0.0:${PORT}`);
+    });
+  }
+
+  return app;
 }
 
-startServer();
+let cachedAppPromise: Promise<express.Express> | null = null;
+export function getServerApp(): Promise<express.Express> {
+  if (!cachedAppPromise) {
+    cachedAppPromise = createApp({ listen: !IS_VERCEL });
+  }
+  return cachedAppPromise;
+}
+
+if (!IS_VERCEL) {
+  void getServerApp();
+}
+
+export default async function handler(req: Request, res: Response) {
+  const app = await getServerApp();
+  return app(req, res);
+}
