@@ -302,7 +302,20 @@ export default function App() {
     const sp = new URLSearchParams(window.location.search);
     return sp.get('login') === '1';
   });
-  const [showPublicWebsite, setShowPublicWebsite] = useState<boolean>(false);
+  const [showPublicWebsite, setShowPublicWebsite] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const sp = new URLSearchParams(window.location.search);
+    if (
+      sp.get('app') === '1' ||
+      sp.get('login') === '1' ||
+      sp.get('parent') === '1' ||
+      sp.get('verify') ||
+      sp.get('p')
+    ) {
+      return false;
+    }
+    return true;
+  });
   const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(0);
   const [flushingOfflineQueue, setFlushingOfflineQueue] = useState<boolean>(false);
   const lastServerConfirmedStateRef = useRef<SchoolState | null>(null);
@@ -4311,6 +4324,8 @@ export default function App() {
       setState(createDefaultState());
       setSchools([]);
       setPageHistory([]);
+      setShowPublicWebsite(false);
+      setShowLoginForm(false);
       setAuth({ token, user });
       setActivePage('dash');
       if (user.role === 'super_admin') {
@@ -4327,6 +4342,8 @@ export default function App() {
     lastServerSyncedPayloadSigRef.current = '';
     hasUserNavigatedRef.current = false;
     setPendingInitialPassword('');
+    setShowPublicWebsite(false);
+    setShowLoginForm(false);
     setAuth({ token, user: { ...user, mustChangePassword: false } });
     setActivePage('dash');
     if (user.role === 'super_admin') {
@@ -4347,7 +4364,7 @@ export default function App() {
     setSessionNotice(null);
     setPendingInitialPassword('');
     setShowAdminCredsModal(false);
-    setShowPublicWebsite(false);
+    setShowPublicWebsite(true);
     setShowLoginForm(false);
     setAuth(null);
     setSupportContacts({});
@@ -4631,6 +4648,26 @@ export default function App() {
     }
   }, [effectivePage, auth, state.ui.c]);
 
+  if (showPublicWebsite && !publicParentPortal.open) {
+    return (
+      <>
+        <PublicWebsiteHome
+          lang={lang}
+          onChangeLang={setLang}
+          systemName={systemName}
+          systemLogo={publicBranding.systemLogo || undefined}
+          isAuthenticated={Boolean(auth)}
+          onOpenLogin={() => {
+            setShowPublicWebsite(false);
+            setShowLoginForm(true);
+          }}
+          onOpenParentPortal={() => setPublicParentPortal({ open: true })}
+        />
+        <OfflineIndicator lang={lang} />
+      </>
+    );
+  }
+
   if (authChecking) {
     return (
       <div className="min-h-screen bg-[#F4F6F4] dark:bg-[#061816] flex items-center justify-center p-4">
@@ -4719,12 +4756,14 @@ export default function App() {
           onAuthenticated={handleAuthenticated}
           onOpenParentPortal={() => setPublicParentPortal({ open: true })}
           onBackToWebsite={() => {
+            setShowPublicWebsite(true);
             setShowLoginForm(false);
             setSessionNotice(null);
             if (typeof window !== 'undefined' && window.location.search) {
               const url = new URL(window.location.href);
-              if (url.searchParams.has('login')) {
+              if (url.searchParams.has('login') || url.searchParams.has('app')) {
                 url.searchParams.delete('login');
+                url.searchParams.delete('app');
                 window.history.replaceState({}, '', url.pathname + url.search + url.hash);
               }
             }
@@ -4748,26 +4787,6 @@ export default function App() {
           systemLogo={publicBranding.systemLogo || undefined}
           onPasswordChanged={handlePasswordChanged}
           onLogout={handleLogout}
-        />
-        <OfflineIndicator lang={lang} />
-      </>
-    );
-  }
-
-  if (showPublicWebsite) {
-    return (
-      <>
-        <PublicWebsiteHome
-          lang={lang}
-          onChangeLang={setLang}
-          systemName={systemName}
-          systemLogo={publicBranding.systemLogo || undefined}
-          isAuthenticated
-          onOpenLogin={() => setShowPublicWebsite(false)}
-          onOpenParentPortal={() => {
-            setShowPublicWebsite(false);
-            setPublicParentPortal({ open: true });
-          }}
         />
         <OfflineIndicator lang={lang} />
       </>
