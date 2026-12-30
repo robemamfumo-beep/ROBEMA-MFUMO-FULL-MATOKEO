@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Award,
   BookOpen,
   Check,
+  ExternalLink,
   Image as ImageIcon,
   Loader2,
   Megaphone,
@@ -16,6 +18,8 @@ import { Lang } from '../i18n/translations';
 import {
   DEFAULT_WEBSITE_SETTINGS,
   WebsiteLibraryItem,
+  WebsiteResultCategory,
+  WebsiteResultLink,
   WebsiteSettings,
 } from '../types/website';
 
@@ -37,7 +41,7 @@ interface WebsiteSettingsPanelProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
-type PanelTab = 'notices' | 'images' | 'contact' | 'library';
+type PanelTab = 'results' | 'notices' | 'images' | 'contact' | 'library';
 
 async function compressImageFile(file: File, maxWidth = 1440, quality = 0.82): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -90,6 +94,78 @@ const EMPTY_BOOK: WebsiteLibraryItem = {
   url: '',
 };
 
+const EMPTY_RESULT_LINK: WebsiteResultLink = {
+  id: '',
+  category: 'primary',
+  titleSw: '',
+  titleEn: '',
+  subtitleSw: '',
+  subtitleEn: '',
+  year: String(new Date().getFullYear()),
+  url: '',
+};
+
+const RESULT_CATEGORY_OPTIONS: {
+  id: WebsiteResultCategory;
+  labelSw: string;
+  labelEn: string;
+  badgeClass: string;
+}[] = [
+  {
+    id: 'primary',
+    labelSw: 'Shule ya Msingi',
+    labelEn: 'Primary School',
+    badgeClass:
+      'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
+  },
+  {
+    id: 'secondary',
+    labelSw: 'Sekondari',
+    labelEn: 'Secondary School',
+    badgeClass:
+      'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200',
+  },
+  {
+    id: 'region',
+    labelSw: 'Mkoa',
+    labelEn: 'Region',
+    badgeClass:
+      'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+  },
+  {
+    id: 'district',
+    labelSw: 'Wilaya',
+    labelEn: 'District',
+    badgeClass:
+      'bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200',
+  },
+  {
+    id: 'other',
+    labelSw: 'Nyingine',
+    labelEn: 'Other',
+    badgeClass:
+      'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
+  },
+];
+
+function normalizeResultUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   lang,
   authToken,
@@ -112,6 +188,10 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   const [bookDraft, setBookDraft] = useState<WebsiteLibraryItem>(EMPTY_BOOK);
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
 
+  // Results link editor
+  const [resultDraft, setResultDraft] = useState<WebsiteResultLink>(EMPTY_RESULT_LINK);
+  const [editingResultId, setEditingResultId] = useState<string | null>(null);
+
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
@@ -120,7 +200,15 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       });
       if (res.ok) {
         const data = (await res.json()) as { settings?: WebsiteSettings };
-        if (data.settings) setSettings(data.settings);
+        if (data.settings) {
+          setSettings({
+            ...DEFAULT_WEBSITE_SETTINGS,
+            ...data.settings,
+            resultLinks: Array.isArray(data.settings.resultLinks)
+              ? data.settings.resultLinks
+              : [],
+          });
+        }
       }
     } catch {
       // Keep defaults
@@ -389,7 +477,81 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
     }
   };
 
+  const handleSaveResultLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const titleSw = resultDraft.titleSw.trim();
+    const titleEn = resultDraft.titleEn.trim() || titleSw;
+    if (!titleSw && !titleEn) {
+      onNotify(
+        lang === 'sw'
+          ? 'Andika kichwa cha link ya matokeo.'
+          : 'Please enter a title for the results link.',
+        'error'
+      );
+      return;
+    }
+    const cleanUrl = normalizeResultUrl(resultDraft.url);
+    if (!cleanUrl) {
+      onNotify(
+        lang === 'sw'
+          ? 'Weka link sahihi (mfano: https://matokeo.necta.go.tz/... au /?parent=1).'
+          : 'Please enter a valid URL (e.g. https://matokeo.necta.go.tz/... or /?parent=1).',
+        'error'
+      );
+      return;
+    }
+
+    const item: WebsiteResultLink = {
+      id: editingResultId || `res_${Date.now()}`,
+      category: resultDraft.category,
+      titleSw: titleSw || titleEn,
+      titleEn,
+      subtitleSw: resultDraft.subtitleSw.trim(),
+      subtitleEn: resultDraft.subtitleEn.trim(),
+      year: resultDraft.year.trim().replace(/[^0-9/\- ]/g, '').slice(0, 16),
+      url: cleanUrl,
+    };
+
+    const currentLinks = Array.isArray(settings.resultLinks) ? settings.resultLinks : [];
+    const nextLinks = editingResultId
+      ? currentLinks.map((r) => (r.id === editingResultId ? item : r))
+      : [item, ...currentLinks];
+
+    const ok = await persistSettings(
+      { ...settings, resultLinks: nextLinks },
+      editingResultId
+        ? lang === 'sw'
+          ? 'Link ya matokeo imesasishwa.'
+          : 'Results link updated.'
+        : lang === 'sw'
+          ? 'Link ya matokeo imeongezwa kwenye tovuti.'
+          : 'Results link added to website.'
+    );
+    if (ok) {
+      setResultDraft(EMPTY_RESULT_LINK);
+      setEditingResultId(null);
+    }
+  };
+
+  const handleDeleteResultLink = async (id: string) => {
+    const currentLinks = Array.isArray(settings.resultLinks) ? settings.resultLinks : [];
+    const nextLinks = currentLinks.filter((r) => r.id !== id);
+    await persistSettings(
+      { ...settings, resultLinks: nextLinks },
+      lang === 'sw' ? 'Link ya matokeo imeondolewa.' : 'Results link removed.'
+    );
+    if (editingResultId === id) {
+      setEditingResultId(null);
+      setResultDraft(EMPTY_RESULT_LINK);
+    }
+  };
+
   const tabs: { id: PanelTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    {
+      id: 'results',
+      label: lang === 'sw' ? 'Link za Matokeo' : 'Results Links',
+      icon: Award,
+    },
     {
       id: 'notices',
       label: lang === 'sw' ? 'Matangazo & Notice' : 'Announcements & Notice',
@@ -451,6 +613,279 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
           );
         })}
       </div>
+
+      {/* TAB 0: Results Links (Matokeo) */}
+      {tab === 'results' && (
+        <div className="space-y-5">
+          <form
+            onSubmit={handleSaveResultLink}
+            className="rounded-xl border border-slate-200 dark:border-teal-500/25 bg-slate-50/60 dark:bg-[#061A16]/70 p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                {editingResultId
+                  ? lang === 'sw'
+                    ? 'Hariri Link ya Matokeo'
+                    : 'Edit Results Link'
+                  : lang === 'sw'
+                    ? 'Ongeza Link ya Matokeo (Msingi, Sekondari, Mkoa, Wilaya)'
+                    : 'Add Results Link (Primary, Secondary, Region, District)'}
+              </h4>
+              {editingResultId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingResultId(null);
+                    setResultDraft(EMPTY_RESULT_LINK);
+                  }}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-300 cursor-pointer"
+                >
+                  {lang === 'sw' ? 'Ghairi' : 'Cancel'}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {lang === 'sw' ? 'Aina ya Matokeo' : 'Results Category'}
+                </label>
+                <select
+                  value={resultDraft.category}
+                  onChange={(e) =>
+                    setResultDraft((prev) => ({
+                      ...prev,
+                      category: e.target.value as WebsiteResultCategory,
+                    }))
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
+                >
+                  {RESULT_CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {lang === 'sw' ? opt.labelSw : opt.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {lang === 'sw' ? 'Mwaka (Hiari)' : 'Year (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={resultDraft.year}
+                  onChange={(e) =>
+                    setResultDraft((prev) => ({ ...prev, year: e.target.value }))
+                  }
+                  placeholder="2026"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {lang === 'sw' ? 'Kichwa (Kiswahili) *' : 'Title (Kiswahili) *'}
+                </label>
+                <input
+                  type="text"
+                  value={resultDraft.titleSw}
+                  onChange={(e) =>
+                    setResultDraft((prev) => ({ ...prev, titleSw: e.target.value }))
+                  }
+                  placeholder={
+                    lang === 'sw'
+                      ? 'Mfano: Matokeo ya Darasa la VII (PSLE)'
+                      : 'e.g. Standard VII Results (PSLE)'
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {lang === 'sw' ? 'Title (English)' : 'Title (English)'}
+                </label>
+                <input
+                  type="text"
+                  value={resultDraft.titleEn}
+                  onChange={(e) =>
+                    setResultDraft((prev) => ({ ...prev, titleEn: e.target.value }))
+                  }
+                  placeholder="e.g. Standard VII Results (PSLE)"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {lang === 'sw'
+                    ? 'Maelezo Mafupi (Kiswahili)'
+                    : 'Short Description (Kiswahili)'}
+                </label>
+                <input
+                  type="text"
+                  value={resultDraft.subtitleSw}
+                  onChange={(e) =>
+                    setResultDraft((prev) => ({ ...prev, subtitleSw: e.target.value }))
+                  }
+                  placeholder={
+                    lang === 'sw'
+                      ? 'Mfano: Mock Mkoa wa Mwanza / NECTA'
+                      : 'e.g. Mwanza Region Mock / NECTA'
+                  }
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {lang === 'sw'
+                    ? 'Short Description (English)'
+                    : 'Short Description (English)'}
+                </label>
+                <input
+                  type="text"
+                  value={resultDraft.subtitleEn}
+                  onChange={(e) =>
+                    setResultDraft((prev) => ({ ...prev, subtitleEn: e.target.value }))
+                  }
+                  placeholder="e.g. Official examination results portal"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                {lang === 'sw' ? 'Link (URL) ya Matokeo *' : 'Results URL *'}
+              </label>
+              <input
+                type="text"
+                value={resultDraft.url}
+                onChange={(e) =>
+                  setResultDraft((prev) => ({ ...prev, url: e.target.value }))
+                }
+                placeholder="https://matokeo.necta.go.tz/... au /?parent=1"
+                className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#025C47] hover:bg-[#024838] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : editingResultId ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {editingResultId
+                    ? lang === 'sw'
+                      ? 'Sasisha Link'
+                      : 'Update Link'
+                    : lang === 'sw'
+                      ? 'Ongeza Link ya Matokeo'
+                      : 'Add Results Link'}
+                </span>
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-2">
+            <h5 className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              {lang === 'sw'
+                ? `Link za Matokeo Zilizohifadhiwa (${(settings.resultLinks || []).length})`
+                : `Saved Results Links (${(settings.resultLinks || []).length})`}
+            </h5>
+            {(settings.resultLinks || []).length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-300 dark:border-teal-500/30 bg-white/60 dark:bg-[#0B2420]/50 px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                {lang === 'sw'
+                  ? 'Hakuna link ya matokeo iliyoongezwa bado. Tumia fomu ya juu kuongeza link ya Msingi, Sekondari, Mkoa au Wilaya.'
+                  : 'No results links added yet. Use the form above to add Primary, Secondary, Region, or District links.'}
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {(settings.resultLinks || []).map((item) => {
+                  const cat =
+                    RESULT_CATEGORY_OPTIONS.find((c) => c.id === item.category) ||
+                    RESULT_CATEGORY_OPTIONS[4];
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border border-slate-200 dark:border-teal-500/20 bg-white dark:bg-[#0B2420] px-3 py-2.5 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold ${cat.badgeClass}`}
+                          >
+                            {lang === 'sw' ? cat.labelSw : cat.labelEn}
+                          </span>
+                          {item.year && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                              {item.year}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {lang === 'sw' ? item.titleSw : item.titleEn}
+                        </div>
+                        {(item.subtitleSw || item.subtitleEn) && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                            {lang === 'sw'
+                              ? item.subtitleSw || item.subtitleEn
+                              : item.subtitleEn || item.subtitleSw}
+                          </div>
+                        )}
+                        <div className="text-[10.5px] text-teal-700 dark:text-emerald-300 truncate font-mono">
+                          {item.url}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <a
+                          href={item.url}
+                          target={item.url.startsWith('/') ? '_self' : '_blank'}
+                          rel="noopener noreferrer"
+                          aria-label={lang === 'sw' ? 'Fungua link' : 'Open link'}
+                          className="p-1.5 rounded-md text-[#025C47] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingResultId(item.id);
+                            setResultDraft(item);
+                          }}
+                          aria-label={lang === 'sw' ? 'Hariri' : 'Edit'}
+                          className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#0F2E29] cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteResultLink(item.id)}
+                          aria-label={lang === 'sw' ? 'Futa' : 'Delete'}
+                          className="p-1.5 rounded-md text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* TAB 1: Announcements & Special Notice */}
       {tab === 'notices' && (

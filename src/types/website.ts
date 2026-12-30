@@ -34,11 +34,30 @@ export interface WebsiteLibraryItem {
   url: string;
 }
 
+export type WebsiteResultCategory =
+  | 'primary'
+  | 'secondary'
+  | 'region'
+  | 'district'
+  | 'other';
+
+export interface WebsiteResultLink {
+  id: string;
+  category: WebsiteResultCategory;
+  titleSw: string;
+  titleEn: string;
+  subtitleSw: string;
+  subtitleEn: string;
+  year: string;
+  url: string;
+}
+
 export interface WebsiteSettings {
   contact: WebsiteContactSettings;
   images: WebsiteImageSettings;
   noticeBanner: WebsiteNoticeBanner;
   library: WebsiteLibraryItem[];
+  resultLinks: WebsiteResultLink[];
   updatedAt: string;
 }
 
@@ -129,5 +148,6 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
       url: '',
     },
   ],
+  resultLinks: [],
   updatedAt: '',
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -9,12 +10,16 @@ import {
   GraduationCap,
   Home,
   Info,
+  Link2,
   Lock,
+  Map as MapIcon,
+  MapPin,
   Megaphone,
   Menu,
   MessageCircle,
   Phone,
   QrCode,
+  School,
   Send,
   X,
 } from 'lucide-react';
@@ -23,6 +28,8 @@ import { DEFAULT_SYSTEM_LOGO } from './LogoUploader';
 import {
   DEFAULT_WEBSITE_SETTINGS,
   WebsiteLibraryItem,
+  WebsiteResultCategory,
+  WebsiteResultLink,
   WebsiteSettings,
 } from '../types/website';
 import heroCampusImg from '../assets/images/robema_hero_campus_1798647271648.jpg';
@@ -157,8 +164,11 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
   const [loginDropdownOpen, setLoginDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<
-    'nyumbani' | 'maktaba' | 'matangazo' | 'kuhusu' | 'wasiliana'
+    'nyumbani' | 'matokeo' | 'maktaba' | 'matangazo' | 'kuhusu' | 'wasiliana'
   >('nyumbani');
+  const [resultCategoryFilter, setResultCategoryFilter] = useState<
+    'all' | WebsiteResultCategory
+  >('all');
 
   const [selectedTermKey, setSelectedTermKey] = useState<'t1' | 't2' | 'mock'>('t2');
   const [selectedSubjectCode, setSelectedSubjectCode] = useState<string>('KIS');
@@ -188,6 +198,20 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
     siteSettings.library && siteSettings.library.length > 0
       ? siteSettings.library
       : DEFAULT_WEBSITE_SETTINGS.library;
+  const resultLinks: WebsiteResultLink[] = useMemo(() => {
+    const raw = Array.isArray(siteSettings.resultLinks) ? siteSettings.resultLinks : [];
+    return raw.filter((item) => {
+      const u = (item.url || '').trim();
+      if (!u) return false;
+      if (u.startsWith('/') && !u.startsWith('//')) return true;
+      try {
+        const parsed = new URL(u);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    });
+  }, [siteSettings.resultLinks]);
 
   useEffect(() => {
     setLogoFailed(false);
@@ -368,7 +392,7 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
   );
 
   const scrollToSection = (
-    id: 'nyumbani' | 'maktaba' | 'matangazo' | 'kuhusu' | 'wasiliana'
+    id: 'nyumbani' | 'matokeo' | 'maktaba' | 'matangazo' | 'kuhusu' | 'wasiliana'
   ) => {
     setActiveNav(id);
     setMobileMenuOpen(false);
@@ -434,16 +458,106 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
   };
 
   const navItems: {
-    id: 'nyumbani' | 'maktaba' | 'matangazo' | 'kuhusu' | 'wasiliana';
+    id: 'nyumbani' | 'matokeo' | 'maktaba' | 'matangazo' | 'kuhusu' | 'wasiliana';
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
     { id: 'nyumbani', label: lang === 'sw' ? 'Nyumbani' : 'Home', icon: Home },
+    { id: 'matokeo', label: lang === 'sw' ? 'Matokeo' : 'Results', icon: Award },
     { id: 'maktaba', label: lang === 'sw' ? 'Maktaba' : 'Library', icon: BookOpen },
     { id: 'matangazo', label: lang === 'sw' ? 'Matangazo' : 'Notices', icon: Megaphone },
     { id: 'kuhusu', label: lang === 'sw' ? 'Kuhusu Sisi' : 'About Us', icon: Info },
     { id: 'wasiliana', label: lang === 'sw' ? 'Wasiliana Nasi' : 'Contact Us', icon: Phone },
   ];
+
+  const resultCategories: {
+    id: WebsiteResultCategory;
+    labelSw: string;
+    labelEn: string;
+    descSw: string;
+    descEn: string;
+    icon: React.ComponentType<{ className?: string }>;
+    iconBg: string;
+    iconColor: string;
+    accentBorder: string;
+    badgeBg: string;
+  }[] = [
+    {
+      id: 'primary',
+      labelSw: 'Shule ya Msingi',
+      labelEn: 'Primary School',
+      descSw: 'Matokeo ya Awali hadi Darasa la VII (PSLE / Mock).',
+      descEn: 'Pre-Primary through Standard VII (PSLE / Mock) results.',
+      icon: GraduationCap,
+      iconBg: 'bg-emerald-50',
+      iconColor: 'text-[#045c47]',
+      accentBorder: 'hover:border-emerald-500/50',
+      badgeBg: 'bg-emerald-100 text-emerald-800',
+    },
+    {
+      id: 'secondary',
+      labelSw: 'Sekondari',
+      labelEn: 'Secondary School',
+      descSw: 'Matokeo ya Kidato cha I–VI (CSEE / ACSEE / Mock).',
+      descEn: 'Form I–VI (CSEE / ACSEE / Mock) examination results.',
+      icon: School,
+      iconBg: 'bg-blue-50',
+      iconColor: 'text-[#1D4ED8]',
+      accentBorder: 'hover:border-blue-500/50',
+      badgeBg: 'bg-blue-100 text-blue-800',
+    },
+    {
+      id: 'region',
+      labelSw: 'Mkoa',
+      labelEn: 'Region',
+      descSw: 'Matokeo ya mitihani ya pamoja na mock ngazi ya mkoa.',
+      descEn: 'Regional joint exams and mock assessment results.',
+      icon: MapIcon,
+      iconBg: 'bg-amber-50',
+      iconColor: 'text-amber-700',
+      accentBorder: 'hover:border-amber-500/50',
+      badgeBg: 'bg-amber-100 text-amber-800',
+    },
+    {
+      id: 'district',
+      labelSw: 'Wilaya',
+      labelEn: 'District',
+      descSw: 'Matokeo ya mitihani ya halmashauri, wilaya na kata.',
+      descEn: 'District, council, and ward level examination results.',
+      icon: MapPin,
+      iconBg: 'bg-teal-50',
+      iconColor: 'text-teal-700',
+      accentBorder: 'hover:border-teal-500/50',
+      badgeBg: 'bg-teal-100 text-teal-800',
+    },
+    {
+      id: 'other',
+      labelSw: 'Nyingine',
+      labelEn: 'Other',
+      descSw: 'Viungo vingine rasmi vya matokeo na tathmini.',
+      descEn: 'Additional official results and assessment portals.',
+      icon: Link2,
+      iconBg: 'bg-slate-100',
+      iconColor: 'text-slate-700',
+      accentBorder: 'hover:border-slate-400',
+      badgeBg: 'bg-slate-200 text-slate-700',
+    },
+  ];
+
+  const groupedResults = useMemo(() => {
+    const map = new Map<WebsiteResultCategory, WebsiteResultLink[]>();
+    for (const item of resultLinks) {
+      const list = map.get(item.category) || [];
+      list.push(item);
+      map.set(item.category, list);
+    }
+    return map;
+  }, [resultLinks]);
+
+  const visibleResultLinks = useMemo(() => {
+    if (resultCategoryFilter === 'all') return resultLinks;
+    return resultLinks.filter((r) => r.category === resultCategoryFilter);
+  }, [resultLinks, resultCategoryFilter]);
 
   const tickerItems = useMemo(() => {
     const base = displayAnnouncements.slice(0, 6);
@@ -498,7 +612,7 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
           {/* Center Nav Links */}
           <nav
             aria-label={lang === 'sw' ? 'Menyu kuu' : 'Primary navigation'}
-            className="hidden lg:flex items-center gap-6"
+            className="hidden lg:flex items-center gap-4 xl:gap-6"
           >
             {navItems.map((item) => {
               const isActive = activeNav === item.id;
@@ -1070,6 +1184,292 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Matokeo / Exam Results Links Hub (Live from Website Settings) */}
+      <section
+        id="matokeo"
+        className="py-16 sm:py-20 bg-[#f4f7f6] border-b border-slate-200/80"
+      >
+        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="max-w-2xl">
+              <p className="text-[13px] font-semibold text-[#025c47]">
+                {lang === 'sw' ? 'Kituo cha Viungo vya Matokeo' : 'Results Links Hub'}
+              </p>
+              <h2 className="mt-2 font-display text-[28px] sm:text-[34px] font-extrabold tracking-tight text-[#071f24]">
+                {lang === 'sw'
+                  ? 'Matokeo ya Mitihani'
+                  : 'Examination Results'}
+              </h2>
+              <p className="mt-3 text-[15px] text-slate-600 leading-relaxed">
+                {lang === 'sw'
+                  ? 'Pata viungo rasmi vya matokeo ya Shule ya Msingi, Sekondari, Mkoa na Wilaya katika sehemu moja iliyopangwa vizuri.'
+                  : 'Access official Primary, Secondary, Regional, and District examination result links organized cleanly in one place.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenParentPortal}
+              className="self-start lg:self-auto inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-[#09292B] hover:bg-[#0d3b3e] text-white text-[13.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+            >
+              <QrCode className="w-4 h-4 text-[#6EE7B7]" />
+              <span>{lang === 'sw' ? 'Ukurasa wa Mzazi / QR' : 'Parent Portal / QR'}</span>
+            </button>
+          </div>
+
+          {/* Category Filter Bar */}
+          <div
+            role="tablist"
+            aria-label={lang === 'sw' ? 'Chuja aina ya matokeo' : 'Filter results category'}
+            className="mt-8 flex flex-wrap items-center gap-2"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={resultCategoryFilter === 'all'}
+              onClick={() => setResultCategoryFilter('all')}
+              className={`inline-flex items-center gap-2 h-9 px-4 rounded-xl text-[13px] font-bold transition-all cursor-pointer ${
+                resultCategoryFilter === 'all'
+                  ? 'bg-[#045c47] text-white shadow-sm'
+                  : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400 hover:text-[#045c47]'
+              }`}
+            >
+              <span>{lang === 'sw' ? 'Yote' : 'All'}</span>
+              <span
+                className={`text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                  resultCategoryFilter === 'all'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {resultLinks.length}
+              </span>
+            </button>
+
+            {resultCategories
+              .filter(
+                (cat) => cat.id !== 'other' || (groupedResults.get('other')?.length || 0) > 0
+              )
+              .map((cat) => {
+                const CatIcon = cat.icon;
+                const count = groupedResults.get(cat.id)?.length || 0;
+                const active = resultCategoryFilter === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setResultCategoryFilter(cat.id)}
+                    className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#045c47] text-white shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400 hover:text-[#045c47]'
+                    }`}
+                  >
+                    <CatIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{lang === 'sw' ? cat.labelSw : cat.labelEn}</span>
+                    {count > 0 && (
+                      <span
+                        className={`text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </div>
+
+          {/* Results Cards / Grouped Layout */}
+          {resultLinks.length === 0 ? (
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {resultCategories.slice(0, 4).map((cat) => {
+                const CatIcon = cat.icon;
+                return (
+                  <div
+                    key={cat.id}
+                    className="rounded-2xl border border-dashed border-slate-300 bg-white/85 p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div>
+                      <div
+                        className={`w-11 h-11 rounded-xl ${cat.iconBg} ${cat.iconColor} flex items-center justify-center`}
+                      >
+                        <CatIcon className="w-5 h-5" />
+                      </div>
+                      <h3 className="mt-4 font-display text-[16px] font-bold text-[#071f24]">
+                        {lang === 'sw' ? cat.labelSw : cat.labelEn}
+                      </h3>
+                      <p className="mt-1 text-[13px] text-slate-500 leading-relaxed">
+                        {lang === 'sw' ? cat.descSw : cat.descEn}
+                      </p>
+                    </div>
+                    <div className="text-[12px] font-medium text-slate-400">
+                      {lang === 'sw'
+                        ? 'Hakuna link iliyowekwa bado'
+                        : 'No links published yet'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : resultCategoryFilter === 'all' ? (
+            <div className="mt-9 space-y-10">
+              {resultCategories
+                .filter((cat) => (groupedResults.get(cat.id)?.length || 0) > 0)
+                .map((cat) => {
+                  const CatIcon = cat.icon;
+                  const items = groupedResults.get(cat.id) || [];
+                  return (
+                    <div key={cat.id}>
+                      <div className="flex items-center gap-3 mb-4 pb-2.5 border-b border-slate-200/90">
+                        <div
+                          className={`w-9 h-9 rounded-xl ${cat.iconBg} ${cat.iconColor} flex items-center justify-center shrink-0`}
+                        >
+                          <CatIcon className="w-[18px] h-[18px]" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-display text-[18px] font-extrabold text-[#071f24] leading-tight">
+                            {lang === 'sw' ? cat.labelSw : cat.labelEn}
+                          </h3>
+                          <p className="text-[12.5px] text-slate-500">
+                            {lang === 'sw' ? cat.descSw : cat.descEn}
+                          </p>
+                        </div>
+                        <span
+                          className={`ml-auto text-[11.5px] font-bold px-2.5 py-1 rounded-lg tabular-nums shrink-0 ${cat.badgeBg}`}
+                        >
+                          {items.length}{' '}
+                          {lang === 'sw'
+                            ? items.length === 1
+                              ? 'link'
+                              : 'link'
+                            : items.length === 1
+                              ? 'link'
+                              : 'links'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                        {items.map((item) => {
+                          const isInternal = item.url.startsWith('/');
+                          return (
+                            <a
+                              key={item.id}
+                              href={item.url}
+                              target={isInternal ? '_self' : '_blank'}
+                              rel="noopener noreferrer"
+                              className={`group rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-200 hover:shadow-md ${cat.accentBorder} flex flex-col justify-between gap-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600`}
+                            >
+                              <div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${cat.badgeBg}`}
+                                  >
+                                    {lang === 'sw' ? cat.labelSw : cat.labelEn}
+                                  </span>
+                                  {item.year && (
+                                    <span className="text-[12px] font-bold text-slate-500 tabular-nums">
+                                      {item.year}
+                                    </span>
+                                  )}
+                                </div>
+                                <h4 className="mt-3 font-display text-[16.5px] font-bold text-[#071f24] group-hover:text-[#045c47] transition-colors leading-snug">
+                                  {lang === 'sw' ? item.titleSw : item.titleEn}
+                                </h4>
+                                {(item.subtitleSw || item.subtitleEn) && (
+                                  <p className="mt-1.5 text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
+                                    {lang === 'sw'
+                                      ? item.subtitleSw || item.subtitleEn
+                                      : item.subtitleEn || item.subtitleSw}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[13px] font-semibold text-[#045c47]">
+                                <span>
+                                  {lang === 'sw' ? 'Fungua Matokeo' : 'Open Results'}
+                                </span>
+                                <ExternalLink className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                              </div>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          ) : visibleResultLinks.length === 0 ? (
+            <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+              <p className="text-[14.5px] font-semibold text-[#071f24]">
+                {lang === 'sw'
+                  ? 'Hakuna link ya matokeo kwenye kipengele hiki kwa sasa.'
+                  : 'No results links in this category yet.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setResultCategoryFilter('all')}
+                className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-bold text-[#045c47] hover:underline cursor-pointer"
+              >
+                <span>{lang === 'sw' ? 'Ona makundi yote' : 'View all categories'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {visibleResultLinks.map((item) => {
+                const cat =
+                  resultCategories.find((c) => c.id === item.category) ||
+                  resultCategories[4];
+                const isInternal = item.url.startsWith('/');
+                return (
+                  <a
+                    key={item.id}
+                    href={item.url}
+                    target={isInternal ? '_self' : '_blank'}
+                    rel="noopener noreferrer"
+                    className={`group rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-200 hover:shadow-md ${cat.accentBorder} flex flex-col justify-between gap-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${cat.badgeBg}`}
+                        >
+                          {lang === 'sw' ? cat.labelSw : cat.labelEn}
+                        </span>
+                        {item.year && (
+                          <span className="text-[12px] font-bold text-slate-500 tabular-nums">
+                            {item.year}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="mt-3 font-display text-[16.5px] font-bold text-[#071f24] group-hover:text-[#045c47] transition-colors leading-snug">
+                        {lang === 'sw' ? item.titleSw : item.titleEn}
+                      </h4>
+                      {(item.subtitleSw || item.subtitleEn) && (
+                        <p className="mt-1.5 text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
+                          {lang === 'sw'
+                            ? item.subtitleSw || item.subtitleEn
+                            : item.subtitleEn || item.subtitleSw}
+                        </p>
+                      )}
+                    </div>
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[13px] font-semibold text-[#045c47]">
+                      <span>{lang === 'sw' ? 'Fungua Matokeo' : 'Open Results'}</span>
+                      <ExternalLink className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 

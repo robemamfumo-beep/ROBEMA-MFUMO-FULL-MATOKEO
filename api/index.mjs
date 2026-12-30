@@ -4513,6 +4513,34 @@ async function createApp(options = {}) {
         url: cleanSiteUrl(r.url)
       };
     }).filter((v) => v !== null) : DEFAULT_SITE_LIBRARY;
+    const ALLOWED_RESULT_CATEGORIES = /* @__PURE__ */ new Set([
+      "primary",
+      "secondary",
+      "region",
+      "district",
+      "other"
+    ]);
+    const resultLinksRaw = Array.isArray(obj.resultLinks) ? obj.resultLinks : [];
+    const resultLinks = resultLinksRaw.slice(0, 80).map((item, idx) => {
+      const r = item && typeof item === "object" ? item : {};
+      const titleSw = cleanSiteText(r.titleSw, 140);
+      const titleEn = cleanSiteText(r.titleEn, 140) || titleSw;
+      const url = cleanSiteUrl(r.url);
+      if (!titleSw && !titleEn || !url) return null;
+      const rawCategory = cleanSiteText(r.category, 24).toLowerCase();
+      const category = ALLOWED_RESULT_CATEGORIES.has(rawCategory) ? rawCategory : "other";
+      const rawId = cleanSiteText(r.id, 64).replace(/[^a-zA-Z0-9_-]/g, "");
+      return {
+        id: rawId || `res_${Date.now()}_${idx}`,
+        category,
+        titleSw: titleSw || titleEn,
+        titleEn: titleEn || titleSw,
+        subtitleSw: cleanSiteText(r.subtitleSw, 220),
+        subtitleEn: cleanSiteText(r.subtitleEn, 220),
+        year: cleanSiteText(r.year, 16).replace(/[^0-9/\- ]/g, "").trim(),
+        url
+      };
+    }).filter((v) => v !== null);
     return {
       contact: {
         phone1: cleanPhoneText(contactRaw.phone1) || "0676625503",
@@ -4535,6 +4563,7 @@ async function createApp(options = {}) {
         bodyEn: cleanSiteText(noticeRaw.bodyEn, 1500)
       },
       library,
+      resultLinks,
       updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : ""
     };
   };
