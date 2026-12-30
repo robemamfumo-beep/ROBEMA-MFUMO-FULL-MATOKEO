@@ -98,7 +98,7 @@ export default defineConfig(() => {
           ],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/manifest\.(webmanifest|json)/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/sw\.js$/, /^\/manifest\.(webmanifest|json)/],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/aistudio\/.*/i,
