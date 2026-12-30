@@ -11753,7 +11753,10 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
 let cachedAppPromise: Promise<express.Express> | null = null;
 export function getServerApp(): Promise<express.Express> {
   if (!cachedAppPromise) {
-    cachedAppPromise = createApp({ listen: !IS_VERCEL });
+    cachedAppPromise = createApp({ listen: !IS_VERCEL }).catch((err) => {
+      cachedAppPromise = null;
+      throw err;
+    });
   }
   return cachedAppPromise;
 }
@@ -11763,6 +11766,16 @@ if (!IS_VERCEL) {
 }
 
 export default async function handler(req: Request, res: Response) {
-  const app = await getServerApp();
-  return app(req, res);
+  try {
+    const app = await getServerApp();
+    return app(req, res);
+  } catch (err) {
+    console.error('Serverless API initialization failed:', err);
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: 'Seva imeshindwa kuanza. Angalia Vercel Function Logs kwa maelezo zaidi.',
+        code: 'SERVER_INIT_ERROR',
+      });
+    }
+  }
 }

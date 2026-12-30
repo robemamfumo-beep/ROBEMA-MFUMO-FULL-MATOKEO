@@ -732,10 +732,12 @@ export const ParentPortalPage: React.FC<ParentPortalPageProps> = ({
         };
 
         if (!isJson) {
+          const isHtml = contentType.toLowerCase().includes('text/html');
+          const diag = `HTTP ${res.status}${isHtml ? ' HTML' : ''}`;
           setStaffLoginError(
             lang === 'sw'
-              ? 'Seva ya mfumo (API) haijapatikana. Hakikisha seva na Environment Variables zimesanidiwa.'
-              : 'Backend API is not reachable. Please verify server and environment configuration.'
+              ? `Seva ya mfumo (API) haijapatikana (${diag}). Hakikisha Vercel imeunganisha api/index.mjs na Environment Variables zimesanidiwa.`
+              : `Backend API is not reachable (${diag}). Please verify server deployment (api/index.mjs) and environment configuration.`
           );
           return;
         }

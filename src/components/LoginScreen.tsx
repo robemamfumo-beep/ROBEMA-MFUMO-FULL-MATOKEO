@@ -850,10 +850,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       };
 
       if (!isJson) {
+        const isHtml = contentType.toLowerCase().includes('text/html');
+        const diag = `HTTP ${res.status}${isHtml ? ' HTML' : ''}`;
         setError(
           lang === 'sw'
-            ? 'Seva ya mfumo (API) haijapatikana. Hakikisha Vercel imeunganisha api/index.ts na Environment Variables (ADMIN_USERNAME na ADMIN_PASSWORD).'
-            : 'Backend API is not reachable. Ensure the server API and environment variables (ADMIN_USERNAME and ADMIN_PASSWORD) are properly configured.'
+            ? `Seva ya mfumo (API) haijapatikana (${diag}). Hakikisha Vercel imeunganisha api/index.mjs na Environment Variables (ADMIN_USERNAME na ADMIN_PASSWORD).`
+            : `Backend API is not reachable (${diag}). Ensure Vercel deploys api/index.mjs and Environment Variables (ADMIN_USERNAME and ADMIN_PASSWORD) are configured.`
         );
         return;
       }
