@@ -1292,3 +1292,27 @@
     transform: none !important;
   }
 }
+
+/* Blinking red highlight animation for exam result subtitles (e.g. NECTA) */
+@keyframes robemaResultBlink {
+  0%, 100% {
+    opacity: 1;
+    text-shadow: 0 0 8px rgba(220, 38, 38, 0.35);
+  }
+  50% {
+    opacity: 0.22;
+    text-shadow: none;
+  }
+}
+
+.robema-result-blink {
+  animation: robemaResultBlink 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .robema-result-blink {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}
+

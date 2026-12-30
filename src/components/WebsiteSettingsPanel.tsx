@@ -916,7 +916,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                           )}
                         </a>
                         {(item.subtitleSw || item.subtitleEn) && (
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                          <div className="robema-result-blink text-[11px] font-bold text-red-600 dark:text-red-400 line-clamp-1">
                             {lang === 'sw'
                               ? item.subtitleSw || item.subtitleEn
                               : item.subtitleEn || item.subtitleSw}

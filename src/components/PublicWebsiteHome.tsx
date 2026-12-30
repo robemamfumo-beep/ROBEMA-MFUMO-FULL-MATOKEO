@@ -1394,7 +1394,7 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                                 </a>
                               </h4>
                               {(item.subtitleSw || item.subtitleEn) && (
-                                <p className="text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
+                                <p className="robema-result-blink text-[13.5px] font-bold text-[#DC2626] leading-relaxed line-clamp-2">
                                   {lang === 'sw'
                                     ? item.subtitleSw || item.subtitleEn
                                     : item.subtitleEn || item.subtitleSw}
@@ -1459,7 +1459,7 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                       </a>
                     </h4>
                     {(item.subtitleSw || item.subtitleEn) && (
-                      <p className="text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
+                      <p className="robema-result-blink text-[13.5px] font-bold text-[#DC2626] leading-relaxed line-clamp-2">
                         {lang === 'sw'
                           ? item.subtitleSw || item.subtitleEn
                           : item.subtitleEn || item.subtitleSw}
