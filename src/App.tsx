@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Cloud,
   FolderOpen,
+  Globe,
   LifeBuoy,
   Loader2,
   LogOut,
@@ -147,6 +148,7 @@ import {
   normalizeSchoolRegNo,
 } from './utils/studentNumbering';
 import { LoginScreen } from './components/LoginScreen';
+import { PublicWebsiteHome } from './components/PublicWebsiteHome';
 import { FirstLoginPasswordScreen } from './components/FirstLoginPasswordScreen';
 import { AdminCredentialsModal } from './components/AdminCredentialsModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -295,6 +297,12 @@ export default function App() {
     if (sp.get('parent') === '1') return { open: true };
     return { open: false };
   });
+  const [showLoginForm, setShowLoginForm] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('login') === '1';
+  });
+  const [showPublicWebsite, setShowPublicWebsite] = useState<boolean>(false);
   const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(0);
   const [flushingOfflineQueue, setFlushingOfflineQueue] = useState<boolean>(false);
   const lastServerConfirmedStateRef = useRef<SchoolState | null>(null);
@@ -4339,6 +4347,8 @@ export default function App() {
     setSessionNotice(null);
     setPendingInitialPassword('');
     setShowAdminCredsModal(false);
+    setShowPublicWebsite(false);
+    setShowLoginForm(false);
     setAuth(null);
     setSupportContacts({});
     setSupportPanelOpen(false);
@@ -4678,6 +4688,21 @@ export default function App() {
   }
 
   if (!auth) {
+    if (!showLoginForm && !sessionNotice) {
+      return (
+        <>
+          <PublicWebsiteHome
+            lang={lang}
+            onChangeLang={setLang}
+            systemName={systemName}
+            systemLogo={publicBranding.systemLogo || undefined}
+            onOpenLogin={() => setShowLoginForm(true)}
+            onOpenParentPortal={() => setPublicParentPortal({ open: true })}
+          />
+          <OfflineIndicator lang={lang} />
+        </>
+      );
+    }
     return (
       <>
         <LoginScreen
@@ -4693,6 +4718,17 @@ export default function App() {
           sessionNotice={sessionNotice}
           onAuthenticated={handleAuthenticated}
           onOpenParentPortal={() => setPublicParentPortal({ open: true })}
+          onBackToWebsite={() => {
+            setShowLoginForm(false);
+            setSessionNotice(null);
+            if (typeof window !== 'undefined' && window.location.search) {
+              const url = new URL(window.location.href);
+              if (url.searchParams.has('login')) {
+                url.searchParams.delete('login');
+                window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+              }
+            }
+          }}
         />
         <OfflineIndicator lang={lang} />
       </>
@@ -4712,6 +4748,26 @@ export default function App() {
           systemLogo={publicBranding.systemLogo || undefined}
           onPasswordChanged={handlePasswordChanged}
           onLogout={handleLogout}
+        />
+        <OfflineIndicator lang={lang} />
+      </>
+    );
+  }
+
+  if (showPublicWebsite) {
+    return (
+      <>
+        <PublicWebsiteHome
+          lang={lang}
+          onChangeLang={setLang}
+          systemName={systemName}
+          systemLogo={publicBranding.systemLogo || undefined}
+          isAuthenticated
+          onOpenLogin={() => setShowPublicWebsite(false)}
+          onOpenParentPortal={() => {
+            setShowPublicWebsite(false);
+            setPublicParentPortal({ open: true });
+          }}
         />
         <OfflineIndicator lang={lang} />
       </>
@@ -5085,6 +5141,18 @@ export default function App() {
               systemLogo={systemLogo}
               logoHash={publicBranding.logoHash || undefined}
             />
+
+            {/* Return to Public Website without logging out */}
+            <button
+              type="button"
+              onClick={() => setShowPublicWebsite(true)}
+              title={lang === 'sw' ? 'Fungua Tovuti Kuu' : 'Open Public Website'}
+              aria-label={lang === 'sw' ? 'Fungua Tovuti Kuu' : 'Open Public Website'}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] hover:bg-slate-50 dark:hover:bg-[#0F2E29] px-3 py-1.5 min-h-[34px] text-xs font-semibold text-slate-800 dark:text-emerald-100 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
+            >
+              <Globe className="h-3.5 w-3.5 text-[#025c47] dark:text-emerald-300" aria-hidden="true" />
+              <span className="hidden sm:inline">{lang === 'sw' ? 'Tovuti' : 'Website'}</span>
+            </button>
 
             {/* Top-right Logout CTA */}
             <button

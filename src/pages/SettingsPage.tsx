@@ -63,6 +63,7 @@ import {
 } from '../utils/grading';
 import { CalendarDateInput } from '../components/CalendarDateInput';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { WebsiteSettingsPanel } from '../components/WebsiteSettingsPanel';
 import { LogoUploader } from '../components/LogoUploader';
 import { PWAInstallShareCard } from '../components/PWAInstallShare';
 import { SchoolBanner } from '../components/SchoolBanner';
@@ -118,6 +119,7 @@ type SettingsAccent =
   | 'appearance'
   | 'logo'
   | 'support'
+  | 'websiteSettings'
   | 'schoolLogo'
   | 'pwa'
   | 'staff'
@@ -175,6 +177,17 @@ const ACCORDION_THEMES: Record<
     iconInner: 'bg-teal-50 dark:bg-[#062226]',
     chevronBtn:
       'bg-cyan-100/90 border-cyan-300/70 text-cyan-700 dark:bg-[#0B2D36] dark:border-cyan-400/25 dark:text-[#22D3EE]',
+  },
+  websiteSettings: {
+    border: 'bg-gradient-to-r from-[#F59E0B] via-[#10B981] to-[#0EA5E9]',
+    innerBg:
+      'bg-gradient-to-r from-amber-50/85 via-white to-teal-50/75 dark:from-[#241D0B] dark:via-[#08222C] dark:to-[#062922]',
+    glow:
+      'shadow-[0_6px_22px_-12px_rgba(245,158,11,0.28)] dark:shadow-[0_12px_32px_-12px_rgba(245,158,11,0.45)]',
+    iconFrame: 'bg-gradient-to-br from-[#F59E0B] to-[#10B981]',
+    iconInner: 'bg-amber-50 dark:bg-[#1E1A0B]',
+    chevronBtn:
+      'bg-amber-100/90 border-amber-300/70 text-amber-800 dark:bg-[#2A220E] dark:border-amber-400/25 dark:text-[#FBBF24]',
   },
   schoolLogo: {
     border: 'bg-gradient-to-r from-[#10B981] via-[#0EA5E9] to-[#F59E0B]',
@@ -395,6 +408,14 @@ const SettingsSectionGlyph: React.FC<{ accent: SettingsAccent }> = ({ accent }) 
             strokeLinecap="round"
           />
           <circle cx="12" cy="20.6" r="1.2" fill="#34D399" />
+        </svg>
+      );
+    case 'websiteSettings':
+      return (
+        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none">
+          <circle cx="12" cy="12" r="8.5" stroke="#F59E0B" strokeWidth="1.8" />
+          <ellipse cx="12" cy="12" rx="3.8" ry="8.5" stroke="#10B981" strokeWidth="1.6" />
+          <path d="M4 12h16M5.5 8h13M5.5 16h13" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
     case 'schoolLogo':
@@ -889,6 +910,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     appearance: false,
     logo: false,
     support: false,
+    websiteSettings: false,
     schoolLogo: false,
     pwa: false,
     staff: false,
@@ -3202,6 +3224,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </button>
             </div>
           </form>
+        </SettingsGradientAccordion>
+      )}
+
+      {/* 2A. Super Admin Website Settings (Announcements, Notice Banner, Images, Contact, Library) */}
+      {isSuperAdmin && (
+        <SettingsGradientAccordion
+          accent="websiteSettings"
+          title={
+            lang === 'sw'
+              ? 'Mipangilio ya Tovuti (Website Settings)'
+              : 'Website Settings'
+          }
+          expanded={Boolean(openSections.websiteSettings)}
+          onToggle={() => toggleSection('websiteSettings')}
+        >
+          <WebsiteSettingsPanel lang={lang} authToken={authToken} onNotify={onNotify} />
         </SettingsGradientAccordion>
       )}
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -46,6 +47,7 @@ interface LoginScreenProps {
   sessionNotice?: string | null;
   onAuthenticated: (token: string, user: AuthUser, loginPassword?: string) => void;
   onOpenParentPortal?: () => void;
+  onBackToWebsite?: () => void;
 }
 
 const WavingTanzaniaFlag: React.FC = () => {
@@ -710,6 +712,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   sessionNotice,
   onAuthenticated,
   onOpenParentPortal,
+  onBackToWebsite,
 }) => {
   const t = TRANSLATIONS[lang];
   const activeBrandName = (systemName || '').trim() || t.brand;
@@ -1027,8 +1030,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               />
 
               <div className="relative z-10 px-5 sm:px-7 pt-5 pb-6">
-                {/* Top-right SW / EN Toggle */}
-                <div className="flex justify-end mb-4">
+                {/* Top row: optional Back to Website + SW / EN Toggle */}
+                <div className="flex items-center justify-between gap-3 mb-4">
+                  {onBackToWebsite ? (
+                    <button
+                      type="button"
+                      onClick={onBackToWebsite}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>{lang === 'sw' ? 'Rudi Tovutini' : 'Back to Home'}</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
                   <div
                     className="inline-flex items-center rounded-xl border border-white/10 bg-[#2C3A4E]/75 p-1 text-xs font-bold backdrop-blur-md"
                     role="group"
