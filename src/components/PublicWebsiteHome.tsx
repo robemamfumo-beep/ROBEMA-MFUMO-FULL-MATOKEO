@@ -7,6 +7,8 @@ import {
   Clock,
   ExternalLink,
   GraduationCap,
+  Home,
+  Info,
   Lock,
   Megaphone,
   Menu,
@@ -174,6 +176,7 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
   const [contactSent, setContactSent] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
 
   const activeHeroSrc = siteSettings.images.heroImage || heroCampusImg;
   const activeAboutSrc = siteSettings.images.aboutImage || aboutEducationImg;
@@ -215,6 +218,24 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
       document.removeEventListener('keydown', handleKey);
     };
   }, [loginDropdownOpen]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     if (!openAnnouncement && !openGuide) return;
@@ -415,12 +436,13 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
   const navItems: {
     id: 'nyumbani' | 'maktaba' | 'matangazo' | 'kuhusu' | 'wasiliana';
     label: string;
+    icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: 'nyumbani', label: lang === 'sw' ? 'Nyumbani' : 'Home' },
-    { id: 'maktaba', label: lang === 'sw' ? 'Maktaba' : 'Library' },
-    { id: 'matangazo', label: lang === 'sw' ? 'Matangazo' : 'Notices' },
-    { id: 'kuhusu', label: lang === 'sw' ? 'Kuhusu Sisi' : 'About Us' },
-    { id: 'wasiliana', label: lang === 'sw' ? 'Wasiliana Nasi' : 'Contact Us' },
+    { id: 'nyumbani', label: lang === 'sw' ? 'Nyumbani' : 'Home', icon: Home },
+    { id: 'maktaba', label: lang === 'sw' ? 'Maktaba' : 'Library', icon: BookOpen },
+    { id: 'matangazo', label: lang === 'sw' ? 'Matangazo' : 'Notices', icon: Megaphone },
+    { id: 'kuhusu', label: lang === 'sw' ? 'Kuhusu Sisi' : 'About Us', icon: Info },
+    { id: 'wasiliana', label: lang === 'sw' ? 'Wasiliana Nasi' : 'Contact Us', icon: Phone },
   ];
 
   const tickerItems = useMemo(() => {
@@ -540,7 +562,10 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
-                onClick={() => setLoginDropdownOpen((v) => !v)}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setLoginDropdownOpen((v) => !v);
+                }}
                 aria-expanded={loginDropdownOpen}
                 aria-haspopup="menu"
                 className="inline-flex items-center gap-1.5 h-10 px-3.5 sm:px-4 rounded-xl bg-[#F5A623] hover:bg-[#e59613] text-[#0b1f1c] text-[13px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
@@ -605,55 +630,149 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label={lang === 'sw' ? 'Fungua menyu' : 'Toggle menu'}
-              aria-expanded={mobileMenuOpen}
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Drawer */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1">
-            {navItems.map((item) => (
+            <div className="relative lg:hidden" ref={mobileMenuRef}>
               <button
-                key={item.id}
                 type="button"
-                onClick={() => scrollToSection(item.id)}
-                className="w-full text-left px-3 py-2.5 rounded-lg text-[14px] font-medium text-slate-700 hover:bg-slate-50 hover:text-[#071f24] cursor-pointer"
+                onClick={() => {
+                  setLoginDropdownOpen(false);
+                  setMobileMenuOpen((v) => !v);
+                }}
+                aria-label={lang === 'sw' ? 'Fungua menyu' : 'Toggle menu'}
+                aria-expanded={mobileMenuOpen}
+                aria-haspopup="menu"
+                className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  mobileMenuOpen
+                    ? 'bg-[#045c47] border-[#045c47] text-[#F5A623] shadow-md scale-[1.03]'
+                    : 'bg-white border-slate-200 text-[#071f24] hover:bg-emerald-50 hover:border-emerald-300'
+                }`}
               >
-                {item.label}
+                <span
+                  className={`inline-flex transition-transform duration-200 ${
+                    mobileMenuOpen ? 'rotate-90 scale-105' : 'rotate-0 scale-100'
+                  }`}
+                >
+                  {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                </span>
               </button>
-            ))}
-            <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-end gap-2 px-3">
-              <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 text-[12px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => onChangeLang('sw')}
-                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                    lang === 'sw' ? 'bg-[#09292B] text-white' : 'text-slate-600'
-                  }`}
-                >
-                  SW
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeLang('en')}
-                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                    lang === 'en' ? 'bg-[#09292B] text-white' : 'text-slate-600'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
+
+              {mobileMenuOpen && (
+                <>
+                  {/* Subtle backdrop so tapping outside closes the menu */}
+                  <div
+                    aria-hidden="true"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="robema-menu-backdrop-enter fixed inset-0 top-[68px] bg-[#041b16]/35 backdrop-blur-[1.5px] z-40"
+                  />
+
+                  {/* Floating Deep-Emerald Menu Card */}
+                  <div
+                    role="menu"
+                    aria-label={lang === 'sw' ? 'Menyu ya tovuti' : 'Website menu'}
+                    className="robema-menu-card-enter absolute right-0 top-full mt-3 w-[280px] sm:w-[300px] max-w-[calc(100vw-2rem)] rounded-[22px] bg-gradient-to-b from-[#04624c] via-[#03513f] to-[#02382c] border border-emerald-300/25 shadow-[0_24px_56px_rgba(2,28,22,0.52)] p-3 z-50 overflow-hidden"
+                  >
+                    {/* Decorative top glow line */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-emerald-200/45 to-transparent"
+                    />
+
+                    <div className="space-y-2">
+                      {navItems.map((item, idx) => {
+                        const Icon = item.icon;
+                        const isActive = activeNav === item.id;
+                        const delayClass = `robema-menu-delay-${Math.min(idx, 5)}`;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => scrollToSection(item.id)}
+                            className={`robema-menu-item-enter ${delayClass} group w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-200 cursor-pointer active:scale-[0.98] ${
+                              isActive
+                                ? 'bg-white text-[#062b22] shadow-[0_10px_22px_rgba(0,0,0,0.22)] border-l-[4px] border-[#F5A623]'
+                                : 'bg-white/[0.06] hover:bg-white/[0.13] text-emerald-50 border border-white/[0.09] hover:border-emerald-200/25 hover:translate-x-0.5'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                                  isActive
+                                    ? 'bg-[#054e3c] text-[#F5A623] shadow-sm'
+                                    : 'bg-white/[0.12] text-emerald-100'
+                                }`}
+                              >
+                                <Icon className="w-[18px] h-[18px]" />
+                              </span>
+                              <span
+                                className={`text-[14px] truncate ${
+                                  isActive ? 'font-extrabold' : 'font-semibold'
+                                }`}
+                              >
+                                {item.label}
+                              </span>
+                            </div>
+
+                            {isActive ? (
+                              <span className="relative flex h-2.5 w-2.5 shrink-0 mr-1">
+                                <span className="robema-menu-active-dot-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
+                                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                              </span>
+                            ) : (
+                              <ArrowRight className="w-4 h-4 text-emerald-200/45 group-hover:text-[#F5A623] group-hover:translate-x-0.5 transition-all duration-200 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Card Footer with Brand Info & Bilingual Switch */}
+                    <div className="robema-menu-item-enter robema-menu-delay-5 mt-3 pt-3 border-t border-white/15 px-1.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[12px] font-bold text-white truncate">
+                          {brandName}
+                        </div>
+                        <div className="text-[11px] text-emerald-200/75 truncate mt-0.5">
+                          {phone1}
+                        </div>
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label={lang === 'sw' ? 'Badili lugha' : 'Switch language'}
+                        className="inline-flex items-center rounded-lg bg-[#022a21]/90 border border-white/15 p-0.5 text-[11px] font-extrabold shrink-0"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onChangeLang('sw')}
+                          aria-pressed={lang === 'sw'}
+                          className={`px-2.5 py-1 rounded-md transition-all duration-150 cursor-pointer ${
+                            lang === 'sw'
+                              ? 'bg-[#F5A623] text-[#071f1a] shadow-sm'
+                              : 'text-emerald-100/75 hover:text-white'
+                          }`}
+                        >
+                          SW
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChangeLang('en')}
+                          aria-pressed={lang === 'en'}
+                          className={`px-2.5 py-1 rounded-md transition-all duration-150 cursor-pointer ${
+                            lang === 'en'
+                              ? 'bg-[#F5A623] text-[#071f1a] shadow-sm'
+                              : 'text-emerald-100/75 hover:text-white'
+                          }`}
+                        >
+                          EN
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
-        )}
+        </div>
       </header>
 
       {/* TAARIFA MUHIMU Ticker Bar */}

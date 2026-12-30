@@ -1210,3 +1210,85 @@
   }
 }
 
+/* Floating Emerald Mobile Menu Card Animations */
+@keyframes robemaMenuCardIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes robemaMenuItemIn {
+  0% {
+    opacity: 0;
+    transform: translateX(12px) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0);
+  }
+}
+
+@keyframes robemaMenuBackdropIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes robemaDotPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.robema-menu-card-enter {
+  transform-origin: top right;
+  animation: robemaMenuCardIn 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.robema-menu-item-enter {
+  opacity: 0;
+  animation: robemaMenuItemIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.robema-menu-delay-0 { animation-delay: 40ms; }
+.robema-menu-delay-1 { animation-delay: 85ms; }
+.robema-menu-delay-2 { animation-delay: 130ms; }
+.robema-menu-delay-3 { animation-delay: 175ms; }
+.robema-menu-delay-4 { animation-delay: 220ms; }
+.robema-menu-delay-5 { animation-delay: 265ms; }
+
+.robema-menu-backdrop-enter {
+  animation: robemaMenuBackdropIn 220ms ease-out forwards;
+}
+
+.robema-menu-active-dot-ping {
+  animation: robemaDotPulse 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .robema-menu-card-enter,
+  .robema-menu-item-enter,
+  .robema-menu-backdrop-enter,
+  .robema-menu-active-dot-ping {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
