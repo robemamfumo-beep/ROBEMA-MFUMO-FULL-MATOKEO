@@ -2415,18 +2415,31 @@ export default function App() {
       );
     } catch (err) {
       const code = (err as { code?: string } | null)?.code || '';
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
       const msg =
-        code === 'auth/popup-blocked'
+        code === 'auth/unauthorized-domain'
           ? lang === 'sw'
-            ? 'Dirisha la kuingia Google limezuiwa na kivinjari. Ruhusu pop-up kisha jaribu tena.'
-            : 'Google sign-in popup was blocked by your browser. Please allow popups and try again.'
-          : code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
+            ? `Domain hii (${host}) haijaruhusiwa kwenye Firebase. Nenda Firebase Console → Authentication → Settings → Authorized domains kisha ongeza "${host}".`
+            : `This domain (${host}) is not authorized in Firebase. Go to Firebase Console → Authentication → Settings → Authorized domains and add "${host}".`
+          : code === 'auth/popup-blocked'
             ? lang === 'sw'
-              ? 'Ulifunga dirisha la kuingia Google kabla halijakamilika.'
-              : 'Google sign-in was closed before completing.'
-            : lang === 'sw'
-              ? 'Imeshindikana kuunganisha Google Firestore. Jaribu tena.'
-              : 'Could not connect Google Firestore. Please try again.';
+              ? 'Dirisha la kuingia Google limezuiwa na kivinjari. Ruhusu pop-up kisha jaribu tena.'
+              : 'Google sign-in popup was blocked by your browser. Please allow popups and try again.'
+            : code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
+              ? lang === 'sw'
+                ? 'Ulifunga dirisha la kuingia Google kabla halijakamilika.'
+                : 'Google sign-in was closed before completing.'
+              : code === 'auth/network-request-failed'
+                ? lang === 'sw'
+                  ? 'Hitilafu ya mtandao wakati wa kuunganisha Google. Angalia intaneti kisha jaribu tena.'
+                  : 'Network error while connecting Google. Check your connection and try again.'
+                : code === 'auth/operation-not-allowed'
+                  ? lang === 'sw'
+                    ? 'Google Sign-In haijawashwa kwenye Firebase Console (Authentication → Sign-in method).'
+                    : 'Google Sign-In is not enabled in Firebase Console (Authentication → Sign-in method).'
+                  : lang === 'sw'
+                    ? `Imeshindikana kuunganisha Google Firestore${code ? ` (${code})` : ''}. Jaribu tena.`
+                    : `Could not connect Google Firestore${code ? ` (${code})` : ''}. Please try again.`;
       notify(msg, 'error');
     } finally {
       setCloudSyncing(false);
