@@ -120,7 +120,9 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
             titleEn: titleEn || titleSw,
             subtitleSw: cleanStr(r.subtitleSw, 220),
             subtitleEn: cleanStr(r.subtitleEn, 220),
-            year: cleanStr(r.year, 16).replace(/[^0-9/\- ]/g, '').trim(),
+            year:
+              cleanStr(r.year, 16).replace(/[^0-9/\- ]/g, '').trim() ||
+              String(new Date().getFullYear()),
             url,
           };
         })

@@ -4537,7 +4537,7 @@ async function createApp(options = {}) {
         titleEn: titleEn || titleSw,
         subtitleSw: cleanSiteText(r.subtitleSw, 220),
         subtitleEn: cleanSiteText(r.subtitleEn, 220),
-        year: cleanSiteText(r.year, 16).replace(/[^0-9/\- ]/g, "").trim(),
+        year: cleanSiteText(r.year, 16).replace(/[^0-9/\- ]/g, "").trim() || String((/* @__PURE__ */ new Date()).getFullYear()),
         url
       };
     }).filter((v) => v !== null);

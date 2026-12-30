@@ -214,6 +214,16 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
     });
   }, [siteSettings.resultLinks]);
 
+  const formatResultTitleWithYear = (title: string, year?: string): string => {
+    const cleanTitle = (title || '').trim();
+    const resolvedYear = (year || '').trim() || String(new Date().getFullYear());
+    if (!cleanTitle) return resolvedYear;
+    if (cleanTitle.includes(resolvedYear) || /\b20\d{2}\b/.test(cleanTitle)) {
+      return cleanTitle;
+    }
+    return `${cleanTitle} ${resolvedYear}`;
+  };
+
   useEffect(() => {
     setLogoFailed(false);
   }, [activeLogo]);
@@ -1356,45 +1366,41 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                         {items.map((item) => {
                           const isInternal = item.url.startsWith('/');
+                          const displayTitle = formatResultTitleWithYear(
+                            lang === 'sw' ? item.titleSw : item.titleEn,
+                            item.year
+                          );
                           return (
-                            <a
+                            <article
                               key={item.id}
-                              href={item.url}
-                              target={isInternal ? '_self' : '_blank'}
-                              rel="noopener noreferrer"
-                              className={`group rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-200 hover:shadow-md ${cat.accentBorder} flex flex-col justify-between gap-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600`}
+                              className="rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-200 hover:shadow-md hover:border-blue-500/50 flex flex-col gap-2"
                             >
-                              <div>
-                                <div className="flex items-center justify-between gap-2">
-                                  <span
-                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${cat.badgeBg}`}
-                                  >
-                                    {lang === 'sw' ? cat.labelSw : cat.labelEn}
-                                  </span>
-                                  {item.year && (
-                                    <span className="text-[12px] font-bold text-slate-500 tabular-nums">
-                                      {item.year}
-                                    </span>
-                                  )}
-                                </div>
-                                <h4 className="mt-3 font-display text-[16.5px] font-bold text-[#071f24] group-hover:text-[#045c47] transition-colors leading-snug">
-                                  {lang === 'sw' ? item.titleSw : item.titleEn}
-                                </h4>
-                                {(item.subtitleSw || item.subtitleEn) && (
-                                  <p className="mt-1.5 text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
-                                    {lang === 'sw'
-                                      ? item.subtitleSw || item.subtitleEn
-                                      : item.subtitleEn || item.subtitleSw}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[13px] font-semibold text-[#045c47]">
-                                <span>
-                                  {lang === 'sw' ? 'Fungua Matokeo' : 'Open Results'}
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${cat.badgeBg}`}
+                                >
+                                  {lang === 'sw' ? cat.labelSw : cat.labelEn}
                                 </span>
-                                <ExternalLink className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                               </div>
-                            </a>
+                              <h4 className="mt-1.5 font-display text-[16.5px] font-bold leading-snug">
+                                <a
+                                  href={item.url}
+                                  target={isInternal ? '_self' : '_blank'}
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 text-[#1D4ED8] hover:text-[#1E40AF] underline decoration-blue-600/45 underline-offset-[3px] hover:decoration-[#1E40AF] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                                >
+                                  <span>{displayTitle}</span>
+                                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                </a>
+                              </h4>
+                              {(item.subtitleSw || item.subtitleEn) && (
+                                <p className="text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
+                                  {lang === 'sw'
+                                    ? item.subtitleSw || item.subtitleEn
+                                    : item.subtitleEn || item.subtitleSw}
+                                </p>
+                              )}
+                            </article>
                           );
                         })}
                       </div>
@@ -1425,43 +1431,41 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                   resultCategories.find((c) => c.id === item.category) ||
                   resultCategories[4];
                 const isInternal = item.url.startsWith('/');
+                const displayTitle = formatResultTitleWithYear(
+                  lang === 'sw' ? item.titleSw : item.titleEn,
+                  item.year
+                );
                 return (
-                  <a
+                  <article
                     key={item.id}
-                    href={item.url}
-                    target={isInternal ? '_self' : '_blank'}
-                    rel="noopener noreferrer"
-                    className={`group rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-200 hover:shadow-md ${cat.accentBorder} flex flex-col justify-between gap-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600`}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-200 hover:shadow-md hover:border-blue-500/50 flex flex-col gap-2"
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${cat.badgeBg}`}
-                        >
-                          {lang === 'sw' ? cat.labelSw : cat.labelEn}
-                        </span>
-                        {item.year && (
-                          <span className="text-[12px] font-bold text-slate-500 tabular-nums">
-                            {item.year}
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="mt-3 font-display text-[16.5px] font-bold text-[#071f24] group-hover:text-[#045c47] transition-colors leading-snug">
-                        {lang === 'sw' ? item.titleSw : item.titleEn}
-                      </h4>
-                      {(item.subtitleSw || item.subtitleEn) && (
-                        <p className="mt-1.5 text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
-                          {lang === 'sw'
-                            ? item.subtitleSw || item.subtitleEn
-                            : item.subtitleEn || item.subtitleSw}
-                        </p>
-                      )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${cat.badgeBg}`}
+                      >
+                        {lang === 'sw' ? cat.labelSw : cat.labelEn}
+                      </span>
                     </div>
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[13px] font-semibold text-[#045c47]">
-                      <span>{lang === 'sw' ? 'Fungua Matokeo' : 'Open Results'}</span>
-                      <ExternalLink className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                    </div>
-                  </a>
+                    <h4 className="mt-1.5 font-display text-[16.5px] font-bold leading-snug">
+                      <a
+                        href={item.url}
+                        target={isInternal ? '_self' : '_blank'}
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-[#1D4ED8] hover:text-[#1E40AF] underline decoration-blue-600/45 underline-offset-[3px] hover:decoration-[#1E40AF] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                      >
+                        <span>{displayTitle}</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      </a>
+                    </h4>
+                    {(item.subtitleSw || item.subtitleEn) && (
+                      <p className="text-[13.5px] text-slate-600 leading-relaxed line-clamp-2">
+                        {lang === 'sw'
+                          ? item.subtitleSw || item.subtitleEn
+                          : item.subtitleEn || item.subtitleSw}
+                      </p>
+                    )}
+                  </article>
                 );
               })}
             </div>

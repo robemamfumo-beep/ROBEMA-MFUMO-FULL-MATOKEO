@@ -177,6 +177,16 @@ function normalizeResultUrl(raw: string): string {
   return '';
 }
 
+function appendYearIfMissing(title: string, year: string): string {
+  const cleanTitle = title.trim();
+  const cleanYear = year.trim();
+  if (!cleanTitle || !cleanYear) return cleanTitle;
+  if (cleanTitle.includes(cleanYear) || /\b20\d{2}\b/.test(cleanTitle)) {
+    return cleanTitle;
+  }
+  return `${cleanTitle} ${cleanYear}`;
+}
+
 export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   lang,
   authToken,
@@ -529,14 +539,20 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       return;
     }
 
+    const resolvedYear =
+      resultDraft.year.trim().replace(/[^0-9/\- ]/g, '').slice(0, 16) ||
+      String(new Date().getFullYear());
+    const finalTitleSw = appendYearIfMissing(titleSw || titleEn, resolvedYear);
+    const finalTitleEn = appendYearIfMissing(titleEn, resolvedYear);
+
     const item: WebsiteResultLink = {
       id: editingResultId || `res_${Date.now()}`,
       category: resultDraft.category,
-      titleSw: titleSw || titleEn,
-      titleEn,
+      titleSw: finalTitleSw,
+      titleEn: finalTitleEn,
       subtitleSw: resultDraft.subtitleSw.trim(),
       subtitleEn: resultDraft.subtitleEn.trim(),
-      year: resultDraft.year.trim().replace(/[^0-9/\- ]/g, '').slice(0, 16),
+      year: resolvedYear,
       url: cleanUrl,
     };
 
@@ -888,9 +904,17 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {lang === 'sw' ? item.titleSw : item.titleEn}
-                        </div>
+                        <a
+                          href={item.url}
+                          target={item.url.startsWith('/') ? '_self' : '_blank'}
+                          rel="noopener noreferrer"
+                          className="block text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline truncate"
+                        >
+                          {appendYearIfMissing(
+                            lang === 'sw' ? item.titleSw : item.titleEn,
+                            item.year || String(new Date().getFullYear())
+                          )}
+                        </a>
                         {(item.subtitleSw || item.subtitleEn) && (
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
                             {lang === 'sw'
@@ -898,7 +922,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                               : item.subtitleEn || item.subtitleSw}
                           </div>
                         )}
-                        <div className="text-[10.5px] text-teal-700 dark:text-emerald-300 truncate font-mono">
+                        <div className="text-[10.5px] text-blue-600 dark:text-blue-400/90 truncate font-mono">
                           {item.url}
                         </div>
                       </div>

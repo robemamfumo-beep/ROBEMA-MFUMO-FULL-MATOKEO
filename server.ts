@@ -5797,7 +5797,9 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
           titleEn: titleEn || titleSw,
           subtitleSw: cleanSiteText(r.subtitleSw, 220),
           subtitleEn: cleanSiteText(r.subtitleEn, 220),
-          year: cleanSiteText(r.year, 16).replace(/[^0-9/\- ]/g, '').trim(),
+          year:
+            cleanSiteText(r.year, 16).replace(/[^0-9/\- ]/g, '').trim() ||
+            String(new Date().getFullYear()),
           url,
         };
       })
