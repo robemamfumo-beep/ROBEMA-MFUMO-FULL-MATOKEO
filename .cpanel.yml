@@ -1,6 +1,4 @@
 ---
 deployment:
   tasks:
-    - npm run build
-    - /bin/mkdir -p "$HOME/public_html"
-    - /usr/bin/rsync -a --delete dist/ "$HOME/public_html/"
+    - /bin/sh ./cpanel-deploy.sh
