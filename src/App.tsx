@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -147,30 +147,83 @@ import {
   assignAutoStudentNumbers,
   normalizeSchoolRegNo,
 } from './utils/studentNumbering';
-import { LoginScreen } from './components/LoginScreen';
 import { PublicWebsiteHome } from './components/PublicWebsiteHome';
-import { FirstLoginPasswordScreen } from './components/FirstLoginPasswordScreen';
-import { AdminCredentialsModal } from './components/AdminCredentialsModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAHeaderActions, PWAInstallBanner } from './components/PWAInstallShare';
 import { Sidebar } from './components/Sidebar';
 import { ContextBar } from './components/ContextBar';
-import { AdminSchoolsPage } from './pages/AdminSchoolsPage';
-import { AdminUsersPage } from './pages/AdminUsersPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { MarkEntryPage } from './pages/MarkEntryPage';
-import { ResultsPage } from './pages/ResultsPage';
-import { AnalyticsPage } from './pages/AnalyticsPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { StudentsPage, type StudentTransferPayload } from './pages/StudentsPage';
-import { SubjectsPage } from './pages/SubjectsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { WardSchoolResultsPage } from './pages/WardSchoolResultsPage';
-import { WardOverallResultsPage } from './pages/WardOverallResultsPage';
-import { PrintResultsPage } from './pages/PrintResultsPage';
-import { ParentPortalPage } from './pages/ParentPortalPage';
-import { AnnouncementsPage } from './pages/AnnouncementsPage';
+import type { StudentTransferPayload } from './pages/StudentsPage';
 import { BreakingNewsTicker } from './components/BreakingNewsTicker';
+
+const LoginScreen = lazy(() =>
+  import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen }))
+);
+const FirstLoginPasswordScreen = lazy(() =>
+  import('./components/FirstLoginPasswordScreen').then((m) => ({
+    default: m.FirstLoginPasswordScreen,
+  }))
+);
+const AdminCredentialsModal = lazy(() =>
+  import('./components/AdminCredentialsModal').then((m) => ({
+    default: m.AdminCredentialsModal,
+  }))
+);
+const AdminSchoolsPage = lazy(() =>
+  import('./pages/AdminSchoolsPage').then((m) => ({ default: m.AdminSchoolsPage }))
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage }))
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const MarkEntryPage = lazy(() =>
+  import('./pages/MarkEntryPage').then((m) => ({ default: m.MarkEntryPage }))
+);
+const ResultsPage = lazy(() =>
+  import('./pages/ResultsPage').then((m) => ({ default: m.ResultsPage }))
+);
+const AnalyticsPage = lazy(() =>
+  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
+);
+const ReportsPage = lazy(() =>
+  import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage }))
+);
+const StudentsPage = lazy(() =>
+  import('./pages/StudentsPage').then((m) => ({ default: m.StudentsPage }))
+);
+const SubjectsPage = lazy(() =>
+  import('./pages/SubjectsPage').then((m) => ({ default: m.SubjectsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const WardSchoolResultsPage = lazy(() =>
+  import('./pages/WardSchoolResultsPage').then((m) => ({ default: m.WardSchoolResultsPage }))
+);
+const WardOverallResultsPage = lazy(() =>
+  import('./pages/WardOverallResultsPage').then((m) => ({ default: m.WardOverallResultsPage }))
+);
+const PrintResultsPage = lazy(() =>
+  import('./pages/PrintResultsPage').then((m) => ({ default: m.PrintResultsPage }))
+);
+const ParentPortalPage = lazy(() =>
+  import('./pages/ParentPortalPage').then((m) => ({ default: m.ParentPortalPage }))
+);
+const AnnouncementsPage = lazy(() =>
+  import('./pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage }))
+);
+
+function RouteLoadingFallback({ lang }: { lang: Lang }) {
+  return (
+    <div className="min-h-[40vh] flex items-center justify-center p-8 text-sm font-medium text-slate-500 dark:text-slate-300">
+      <span className="inline-flex items-center gap-2.5">
+        <span className="h-4 w-4 rounded-full border-2 border-[#026C52]/30 border-t-[#026C52] animate-spin" />
+        <span>{lang === 'sw' ? 'Inapakia...' : 'Loading...'}</span>
+      </span>
+    </div>
+  );
+}
 
 const VALID_PAGE_IDS: PageId[] = [
   'dash',
@@ -4681,7 +4734,8 @@ export default function App() {
 
   if (publicParentPortal.open) {
     return (
-      <ParentPortalPage
+      <Suspense fallback={<div className="min-h-screen bg-[#061816] flex items-center justify-center"><RouteLoadingFallback lang={lang} /></div>}>
+        <ParentPortalPage
         lang={lang}
         systemName={systemName}
         systemLogo={publicBranding.systemLogo || undefined}
@@ -4720,7 +4774,8 @@ export default function App() {
           }
           handleAuthenticated(token, user, loginPassword);
         }}
-      />
+        />
+      </Suspense>
     );
   }
 
@@ -4742,33 +4797,35 @@ export default function App() {
     }
     return (
       <>
-        <LoginScreen
-          needsSetup={needsSetup}
-          onNeedsSetupChange={setNeedsSetup}
-          lang={lang}
-          onChangeLang={setLang}
-          theme={theme}
-          onChangeTheme={setTheme}
-          systemName={systemName}
-          systemLogo={publicBranding.systemLogo || undefined}
-          logoHash={publicBranding.logoHash || undefined}
-          sessionNotice={sessionNotice}
-          onAuthenticated={handleAuthenticated}
-          onOpenParentPortal={() => setPublicParentPortal({ open: true })}
-          onBackToWebsite={() => {
-            setShowPublicWebsite(true);
-            setShowLoginForm(false);
-            setSessionNotice(null);
-            if (typeof window !== 'undefined' && window.location.search) {
-              const url = new URL(window.location.href);
-              if (url.searchParams.has('login') || url.searchParams.has('app')) {
-                url.searchParams.delete('login');
-                url.searchParams.delete('app');
-                window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        <Suspense fallback={<div className="min-h-screen bg-[#061816] flex items-center justify-center"><RouteLoadingFallback lang={lang} /></div>}>
+          <LoginScreen
+            needsSetup={needsSetup}
+            onNeedsSetupChange={setNeedsSetup}
+            lang={lang}
+            onChangeLang={setLang}
+            theme={theme}
+            onChangeTheme={setTheme}
+            systemName={systemName}
+            systemLogo={publicBranding.systemLogo || undefined}
+            logoHash={publicBranding.logoHash || undefined}
+            sessionNotice={sessionNotice}
+            onAuthenticated={handleAuthenticated}
+            onOpenParentPortal={() => setPublicParentPortal({ open: true })}
+            onBackToWebsite={() => {
+              setShowPublicWebsite(true);
+              setShowLoginForm(false);
+              setSessionNotice(null);
+              if (typeof window !== 'undefined' && window.location.search) {
+                const url = new URL(window.location.href);
+                if (url.searchParams.has('login') || url.searchParams.has('app')) {
+                  url.searchParams.delete('login');
+                  url.searchParams.delete('app');
+                  window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+                }
               }
-            }
-          }}
-        />
+            }}
+          />
+        </Suspense>
         <OfflineIndicator lang={lang} />
       </>
     );
@@ -4777,17 +4834,19 @@ export default function App() {
   if (auth.user.mustChangePassword) {
     return (
       <>
-        <FirstLoginPasswordScreen
-          lang={lang}
-          onChangeLang={setLang}
-          authToken={auth.token}
-          user={auth.user}
-          initialPassword={pendingInitialPassword}
-          systemName={systemName}
-          systemLogo={publicBranding.systemLogo || undefined}
-          onPasswordChanged={handlePasswordChanged}
-          onLogout={handleLogout}
-        />
+        <Suspense fallback={<div className="min-h-screen bg-[#061816] flex items-center justify-center"><RouteLoadingFallback lang={lang} /></div>}>
+          <FirstLoginPasswordScreen
+            lang={lang}
+            onChangeLang={setLang}
+            authToken={auth.token}
+            user={auth.user}
+            initialPassword={pendingInitialPassword}
+            systemName={systemName}
+            systemLogo={publicBranding.systemLogo || undefined}
+            onPasswordChanged={handlePasswordChanged}
+            onLogout={handleLogout}
+          />
+        </Suspense>
         <OfflineIndicator lang={lang} />
       </>
     );
@@ -5324,6 +5383,7 @@ export default function App() {
             />
           )}
 
+          <Suspense fallback={<RouteLoadingFallback lang={lang} />}>
           {effectivePage === 'schools' && isSuperAdmin && (
             <AdminSchoolsPage
               lang={lang}
@@ -5828,6 +5888,7 @@ export default function App() {
               onNotify={notify}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -5863,34 +5924,36 @@ export default function App() {
         systemLogo={systemLogo}
         logoHash={publicBranding.logoHash || undefined}
       />
-      {isSuperAdmin && (
-        <AdminCredentialsModal
-          open={showAdminCredsModal}
-          lang={lang}
-          authToken={auth.token}
-          user={auth.user}
-          onClose={() => setShowAdminCredsModal(false)}
-          onAuthUpdated={(token, username, updatedPassword, updatedPhone) => {
-            setAuth((prev) =>
-              prev
-                ? {
-                    token,
-                    user: {
-                      ...prev.user,
-                      username,
-                      ...(updatedPhone !== undefined ? { phone: updatedPhone } : {}),
-                      ...(prev.user.role === 'super_admin' ? { viaEnv: false } : {}),
-                    },
-                  }
-                : prev
-            );
-            if (updatedPassword && isRememberEnabled()) {
-              void saveRememberedCredentials(username, updatedPassword, true);
-            }
-            void syncVaultToBrowser(token);
-          }}
-          onNotify={notify}
-        />
+      {isSuperAdmin && showAdminCredsModal && (
+        <Suspense fallback={null}>
+          <AdminCredentialsModal
+            open={showAdminCredsModal}
+            lang={lang}
+            authToken={auth.token}
+            user={auth.user}
+            onClose={() => setShowAdminCredsModal(false)}
+            onAuthUpdated={(token, username, updatedPassword, updatedPhone) => {
+              setAuth((prev) =>
+                prev
+                  ? {
+                      token,
+                      user: {
+                        ...prev.user,
+                        username,
+                        ...(updatedPhone !== undefined ? { phone: updatedPhone } : {}),
+                        ...(prev.user.role === 'super_admin' ? { viaEnv: false } : {}),
+                      },
+                    }
+                  : prev
+              );
+              if (updatedPassword && isRememberEnabled()) {
+                void saveRememberedCredentials(username, updatedPassword, true);
+              }
+              void syncVaultToBrowser(token);
+            }}
+            onNotify={notify}
+          />
+        </Suspense>
       )}
       <OfflineIndicator lang={lang} />
     </div>
