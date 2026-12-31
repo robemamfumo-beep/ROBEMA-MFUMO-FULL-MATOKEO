@@ -401,6 +401,7 @@ export default function App() {
   );
   const serverHydratedSchoolRef = useRef<string | null>(null);
   const vaultCheckedRef = useRef<boolean>(false);
+  const refreshSchoolsSeqRef = useRef<number>(0);
   const lastCloudUidSyncedRef = useRef<string | null>(null);
   const backfilledLogoHashRef = useRef<string>('');
   const suppressCloudPushStampRef = useRef<string>('');
@@ -1906,6 +1907,13 @@ export default function App() {
             if (options?.showNotify && totalChanges > 0) {
               notify(TRANSLATIONS[lang].adminHub.vaultRestoredMsg, 'success');
             }
+          } else {
+            notify(
+              lang === 'sw'
+                ? `Imeshindikana kuhifadhi shule kwenye server (${restoreRes.status}).`
+                : `Failed to restore schools to server (${restoreRes.status}).`,
+              'error'
+            );
           }
         }
 
@@ -1955,11 +1963,13 @@ export default function App() {
 
   const refreshSchools = useCallback(async () => {
     if (!auth || auth.user.role !== 'super_admin') return;
+    const seq = ++refreshSchoolsSeqRef.current;
     try {
       const res = await fetch('/api/admin/schools', {
         credentials: 'include',
         headers: { Authorization: `Bearer ${auth.token}` },
       });
+      if (seq !== refreshSchoolsSeqRef.current) return;
       if (res.status === 401 || res.status === 403) {
         const errBody = (await res.json().catch(() => ({}))) as { error?: string };
         handleSessionExpired(errBody.error);
@@ -1998,9 +2008,16 @@ export default function App() {
         }
       }
 
-      setSchools(list);
+      if (seq !== refreshSchoolsSeqRef.current) return;
+      setSchools((prev) => {
+        if (list.length === 0 && prev.length > 0 && remoteApplyInFlightRef.current) {
+          return prev;
+        }
+        return list;
+      });
       setActiveSchoolId((currId) => {
         if (currId && !list.some((s) => s.id === currId)) {
+          if (remoteApplyInFlightRef.current) return currId;
           serverHydratedSchoolRef.current = null;
           setState(createDefaultState());
           return null;
