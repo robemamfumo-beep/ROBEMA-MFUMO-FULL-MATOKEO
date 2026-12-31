@@ -1,0 +1,4 @@
+---
+deployment:
+  tasks:
+    - /bin/mkdir -p tmp && /bin/sh -c 'APP_NAME="$(basename "$PWD")"; ACTIVATE="$(ls -1d "$HOME"/nodevenv/"$APP_NAME"/*/bin/activate "$HOME"/nodevenv/*/"$APP_NAME"/*/bin/activate 2>/dev/null | sort -V | tail -n 1)"; if [ -n "$ACTIVATE" ]; then . "$ACTIVATE"; fi; NODE_ENV=production npm install --include=dev --no-audit --no-fund && NODE_ENV=production npm run build:cpanel && /bin/touch tmp/restart.txt'
