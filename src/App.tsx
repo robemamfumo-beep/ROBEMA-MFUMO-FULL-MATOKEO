@@ -631,7 +631,7 @@ export default function App() {
           }
           return;
         }
-        if (data.expired) {
+        if (data.expired && wasAuthenticated) {
           setSessionNotice(
             langRef.current === 'sw'
               ? 'Muda wa kikao umeisha. Tafadhali ingia tena.'
@@ -4449,6 +4449,14 @@ export default function App() {
     serverHydratedSchoolRef.current = null;
     lastServerSyncedPayloadSigRef.current = '';
     vaultCheckedRef.current = false;
+    if (typeof window !== 'undefined' && window.location.search) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('login') || url.searchParams.has('app')) {
+        url.searchParams.delete('login');
+        url.searchParams.delete('app');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    }
 
     try {
       await fetch('/api/auth/logout', {
@@ -4797,7 +4805,7 @@ export default function App() {
   }
 
   if (!auth) {
-    if (!showLoginForm && !sessionNotice) {
+    if (!showLoginForm && !(sessionNotice && !showPublicWebsite)) {
       return (
         <>
           <PublicWebsiteHome
