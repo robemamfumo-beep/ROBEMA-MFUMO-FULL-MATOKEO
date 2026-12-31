@@ -30,7 +30,7 @@ import {
   WebsiteSettings,
 } from '../types/website';
 import {
-  loadPublicWebsiteSettings,
+  loadPublicWebsiteSettingsWithMeta,
   savePublicWebsiteSettings,
 } from '../utils/websiteSettingsCloud';
 
@@ -216,6 +216,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
     () => firebaseAuth.currentUser
   );
   const [connectingCloud, setConnectingCloud] = useState(false);
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(firebaseAuth, (user) => {
@@ -227,8 +228,9 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
-      const loaded = await loadPublicWebsiteSettings();
-      setSettings(loaded);
+      const res = await loadPublicWebsiteSettingsWithMeta();
+      setSettings(res.settings);
+      setQuotaExceeded(res.quotaExceeded);
     } catch {
       // Keep defaults
     } finally {
@@ -276,6 +278,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       }
       setSettings(result.settings);
       if (result.savedToCloud) {
+        setQuotaExceeded(false);
         onNotify(
           successMsg ||
             (lang === 'sw'
@@ -283,6 +286,11 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               : 'Website settings saved to Cloud.'),
           'success'
         );
+      } else if (result.error) {
+        if (result.error.toLowerCase().includes('quota')) {
+          setQuotaExceeded(true);
+        }
+        onNotify(result.error, 'error');
       } else {
         onNotify(
           lang === 'sw'
@@ -649,6 +657,30 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
           ? 'Dhibiti matangazo ya mfumo mzima, notice maalum, picha za ukurasa wa mbele, mawasiliano na vitabu/makala za Maktaba ya tovuti ya umma.'
           : 'Manage system-wide announcements, special notice banner, homepage images, contact details, and public Library books/articles.'}
       </p>
+
+      {quotaExceeded && (
+        <div className="rounded-xl border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-xs text-red-900 dark:text-red-100 leading-relaxed space-y-1">
+          <div className="font-bold">
+            {lang === 'sw'
+              ? 'Kikomo cha bure cha Firebase Firestore kwa siku kimeisha (Quota exceeded)'
+              : 'Daily free Firebase Firestore read quota exceeded'}
+          </div>
+          <p>
+            {lang === 'sw'
+              ? 'Data zako zilizohifadhiwa kwenye Cloud hazijafutwa — hazisomeki kwa muda hadi kikomo kiwekewe upya usiku wa manane (Saa za Pacific), au uboreshe mpango wako kwenye Firebase Console.'
+              : 'Your saved Cloud data is not deleted — it is temporarily unreadable until the daily quota resets at midnight Pacific, or you upgrade the database plan in Firebase Console.'}
+          </p>
+          <a
+            href="https://console.firebase.google.com/project/thin-exchange-s14dk/firestore/databases/ai-studio-mfumowamatokeoya-cbdcae15-270c-45db-8d0f-6213c60d97f4/data?openUpgradeDialog=true"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-bold underline text-red-800 dark:text-red-200 hover:opacity-80"
+          >
+            <span>{lang === 'sw' ? 'Fungua Firebase Console' : 'Open Firebase Console'}</span>
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+      )}
 
       {!cloudUser && (
         <div className="rounded-xl border border-amber-300/80 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">

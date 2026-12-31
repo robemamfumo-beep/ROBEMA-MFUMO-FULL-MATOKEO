@@ -20,6 +20,66 @@ import {
 
 const PUBLIC_WEBSITE_COLLECTION = 'publicWebsite';
 const PUBLIC_WEBSITE_DOC_ID = 'main';
+const WEBSITE_SETTINGS_CACHE_KEY = 'robema_public_website_settings_v1';
+const WEBSITE_SETTINGS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface CachedWebsiteSettings {
+  settings: WebsiteSettings;
+  savedAt: number;
+}
+
+export function isFirestoreQuotaError(err: unknown): boolean {
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'code' in err
+        ? `${String((err as { code?: unknown }).code)} ${String((err as { message?: unknown }).message || '')}`
+        : String(err || '');
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('resource-exhausted') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota exceeded') ||
+    lower.includes('quota limit') ||
+    lower.includes('free daily')
+  );
+}
+
+function readCachedSettings(): CachedWebsiteSettings | null {
+  try {
+    const raw = window.localStorage.getItem(WEBSITE_SETTINGS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedWebsiteSettings>;
+    if (!parsed || !parsed.settings || typeof parsed.savedAt !== 'number') return null;
+    return {
+      settings: normalizeWebsiteSettings(parsed.settings),
+      savedAt: parsed.savedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSettings(settings: WebsiteSettings): void {
+  try {
+    const payload: CachedWebsiteSettings = {
+      settings: normalizeWebsiteSettings(settings),
+      savedAt: Date.now(),
+    };
+    window.localStorage.setItem(WEBSITE_SETTINGS_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function hasCustomWebsiteData(s: WebsiteSettings): boolean {
+  return (
+    (Array.isArray(s.resultLinks) && s.resultLinks.length > 0) ||
+    Boolean(s.noticeBanner.titleSw.trim() || s.noticeBanner.titleEn.trim()) ||
+    Boolean(s.noticeBanner.bodySw.trim() || s.noticeBanner.bodyEn.trim()) ||
+    Boolean(s.images.heroImage || s.images.aboutImage)
+  );
+}
 const ALLOWED_RESULT_CATEGORIES = new Set<WebsiteResultCategory>([
   'primary',
   'secondary',
@@ -152,10 +212,10 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
       enabled: Boolean(noticeRaw.enabled),
       labelSw: cleanStr(noticeRaw.labelSw, 40) || 'TAARIFA MAALUM',
       labelEn: cleanStr(noticeRaw.labelEn, 40) || 'SPECIAL NOTICE',
-      titleSw: cleanStr(noticeRaw.titleSw, 180),
-      titleEn: cleanStr(noticeRaw.titleEn, 180),
-      bodySw: cleanStr(noticeRaw.bodySw, 1500),
-      bodyEn: cleanStr(noticeRaw.bodyEn, 1500),
+      titleSw: cleanStr(noticeRaw.titleSw, 180) || cleanStr(noticeRaw.titleEn, 180),
+      titleEn: cleanStr(noticeRaw.titleEn, 180) || cleanStr(noticeRaw.titleSw, 180),
+      bodySw: cleanStr(noticeRaw.bodySw, 1500) || cleanStr(noticeRaw.bodyEn, 1500),
+      bodyEn: cleanStr(noticeRaw.bodyEn, 1500) || cleanStr(noticeRaw.bodySw, 1500),
     },
     library,
     resultLinks,
@@ -163,18 +223,40 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
   };
 }
 
+export interface LoadWebsiteSettingsResult {
+  settings: WebsiteSettings;
+  quotaExceeded: boolean;
+  fromCache: boolean;
+}
+
 /**
- * Loads public website settings from Firestore first (persistent across Vercel cold starts),
- * falling back to /api/public/website-settings if Firestore doc does not exist yet or is offline.
+ * Loads public website settings with a 5-minute browser cache to protect Firestore free-tier
+ * read quota, falling back to /api/public/website-settings and stale cache if Firestore hits 429.
  */
-export async function loadPublicWebsiteSettings(): Promise<WebsiteSettings> {
+export async function loadPublicWebsiteSettingsWithMeta(options?: {
+  forceRefresh?: boolean;
+}): Promise<LoadWebsiteSettingsResult> {
+  const cached = readCachedSettings();
+  if (
+    !options?.forceRefresh &&
+    cached &&
+    Date.now() - cached.savedAt < WEBSITE_SETTINGS_CACHE_TTL_MS
+  ) {
+    return { settings: cached.settings, quotaExceeded: false, fromCache: true };
+  }
+
+  let quotaExceeded = false;
   try {
     const snap = await getDoc(doc(db, PUBLIC_WEBSITE_COLLECTION, PUBLIC_WEBSITE_DOC_ID));
     if (snap.exists()) {
-      return normalizeWebsiteSettings(snap.data());
+      const normalized = normalizeWebsiteSettings(snap.data());
+      writeCachedSettings(normalized);
+      return { settings: normalized, quotaExceeded: false, fromCache: false };
     }
   } catch (err) {
-    if (!isTransientFirestoreOfflineError(err)) {
+    if (isFirestoreQuotaError(err)) {
+      quotaExceeded = true;
+    } else if (!isTransientFirestoreOfflineError(err)) {
       console.warn('Firestore publicWebsite read skipped, falling back to API:', err);
     }
   }
@@ -188,14 +270,35 @@ export async function loadPublicWebsiteSettings(): Promise<WebsiteSettings> {
     if (res.ok && ct.toLowerCase().includes('application/json')) {
       const data = (await res.json()) as { settings?: WebsiteSettings };
       if (data.settings) {
-        return normalizeWebsiteSettings(data.settings);
+        const apiSettings = normalizeWebsiteSettings(data.settings);
+        // Never overwrite richer cached cloud data with empty ephemeral API defaults on quota error
+        if (quotaExceeded && cached && hasCustomWebsiteData(cached.settings) && !hasCustomWebsiteData(apiSettings)) {
+          return { settings: cached.settings, quotaExceeded: true, fromCache: true };
+        }
+        if (hasCustomWebsiteData(apiSettings)) {
+          writeCachedSettings(apiSettings);
+        }
+        return { settings: apiSettings, quotaExceeded, fromCache: false };
       }
     }
   } catch {
-    // Fallback to defaults
+    // Fallback below
   }
 
-  return DEFAULT_WEBSITE_SETTINGS;
+  if (cached) {
+    return { settings: cached.settings, quotaExceeded, fromCache: true };
+  }
+
+  return { settings: DEFAULT_WEBSITE_SETTINGS, quotaExceeded, fromCache: false };
+}
+
+/**
+ * Loads public website settings from Firestore first (persistent across Vercel cold starts),
+ * falling back to /api/public/website-settings and cached local copy if quota is exceeded.
+ */
+export async function loadPublicWebsiteSettings(): Promise<WebsiteSettings> {
+  const result = await loadPublicWebsiteSettingsWithMeta();
+  return result.settings;
 }
 
 export interface SaveWebsiteSettingsResult {
@@ -218,6 +321,7 @@ export async function savePublicWebsiteSettings(
   let savedToCloud = false;
   let cloudError = '';
 
+  let quotaExceeded = false;
   if (currentUser && currentUser.emailVerified) {
     try {
       const ref = doc(db, PUBLIC_WEBSITE_COLLECTION, PUBLIC_WEBSITE_DOC_ID);
@@ -240,7 +344,13 @@ export async function savePublicWebsiteSettings(
       await setDoc(ref, payloadBase);
       savedToCloud = true;
     } catch (err) {
-      cloudError = err instanceof Error ? err.message : String(err);
+      if (isFirestoreQuotaError(err)) {
+        quotaExceeded = true;
+        cloudError =
+          'Kikomo cha bure cha kusoma/kuandika cha Firebase Firestore kwa siku kimeisha (Quota exceeded). Jaribu tena kesho au boresha mpango wa Firebase.';
+      } else {
+        cloudError = err instanceof Error ? err.message : String(err);
+      }
       console.error('Failed to save publicWebsite to Firestore:', cloudError);
     }
   }
@@ -277,20 +387,24 @@ export async function savePublicWebsiteSettings(
   }
 
   if (savedToCloud) {
+    const updated = {
+      ...normalized,
+      updatedAt: new Date().toISOString(),
+    };
+    writeCachedSettings(updated);
     return {
       ok: true,
-      settings: {
-        ...normalized,
-        updatedAt: new Date().toISOString(),
-      },
+      settings: updated,
       savedToCloud: true,
     };
   }
 
-  if (serverOk && !currentUser) {
+  if (serverOk && (!currentUser || quotaExceeded)) {
+    const updated = serverSettings || normalized;
+    writeCachedSettings(updated);
     return {
       ok: true,
-      settings: serverSettings || normalized,
+      settings: updated,
       savedToCloud: false,
       error: cloudError || undefined,
     };
