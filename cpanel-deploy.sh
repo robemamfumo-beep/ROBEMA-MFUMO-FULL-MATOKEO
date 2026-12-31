@@ -30,10 +30,11 @@ npm -v
 mkdir -p tmp
 
 # Install dependencies including devDependencies (esbuild) even with NODE_ENV=production
-NODE_ENV=production npm install --include=dev --no-audit --no-fund
+NODE_ENV=production npm install --include=dev --legacy-peer-deps --no-audit --no-fund
 
 # Build React frontend (dist/) and bundled Node server (api/index.mjs)
-NODE_ENV=production npm run build:cpanel
+# Restrict thread pools so shared cPanel CloudLinux LVE limits (NPROC) do not abort Vite/Rolldown/esbuild
+RAYON_NUM_THREADS=1 TOKIO_WORKER_THREADS=1 UV_THREADPOOL_SIZE=1 GOMAXPROCS=1 NODE_ENV=production npm run build:cpanel
 
 # Restart Phusion Passenger
 touch tmp/restart.txt
