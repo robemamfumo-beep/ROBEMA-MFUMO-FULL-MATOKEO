@@ -1,0 +1,8 @@
+---
+deployment:
+  tasks:
+    - /bin/bash -lc 'APP_PATH="/home/$USER/robema-mfumo"; /bin/mkdir -p "$APP_PATH"'
+    - /bin/bash -lc 'APP_PATH="/home/$USER/robema-mfumo"; /usr/bin/rsync -a --delete --exclude=".git/" --exclude="node_modules/" --exclude=".data/" --exclude="dist/" --exclude="api/index.mjs" ./ "$APP_PATH/"'
+    - /bin/bash -lc 'cd "/home/$USER/robema-mfumo" && export NODE_ENV=production && export PATH="/home/$USER/nodevenv/robema-mfumo/22/bin:$PATH" && npm install'
+    - /bin/bash -lc 'cd "/home/$USER/robema-mfumo" && export NODE_ENV=production && export PATH="/home/$USER/nodevenv/robema-mfumo/22/bin:$PATH" && npm run build:cpanel'
+    - /bin/bash -lc 'cd "/home/$USER/robema-mfumo" && /bin/mkdir -p tmp && /bin/touch tmp/restart.txt'
