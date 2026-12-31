@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Download,
   ExternalLink,
+  FileText,
   GraduationCap,
   Home,
   Info,
@@ -112,6 +114,13 @@ const TERM_SNAPSHOTS: TermSnapshot[] = [
     ],
   },
 ];
+
+function formatLibraryFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 function formatAnnouncementDate(iso: string, lang: Lang): string {
   try {
@@ -1530,18 +1539,29 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
 
           <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
             {libraryItems.map((item) => (
-              <button
+              <div
                 key={item.id}
-                type="button"
-                onClick={() => setOpenGuide(item)}
-                className="group text-left rounded-2xl border border-slate-200 bg-[#f9fbfa] hover:bg-white hover:border-teal-600/40 p-6 transition-all cursor-pointer flex items-start gap-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="group rounded-2xl border border-slate-200 bg-[#f9fbfa] hover:bg-white hover:border-teal-600/40 p-6 transition-all flex items-start gap-4"
               >
                 <div className="w-11 h-11 rounded-xl bg-[#09292B] text-[#6EE7B7] flex items-center justify-center shrink-0">
-                  <BookOpen className="w-5 h-5" />
+                  {item.fileUrl ? (
+                    <FileText className="w-5 h-5" />
+                  ) : (
+                    <BookOpen className="w-5 h-5" />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[12px] font-medium text-slate-500">
-                    {lang === 'sw' ? item.categorySw : item.categoryEn}
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-slate-500">
+                    <span>{lang === 'sw' ? item.categorySw : item.categoryEn}</span>
+                    {item.fileUrl && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-[#025c47]">
+                          {(item.fileType || 'FILE').toUpperCase()}
+                          {item.fileSize ? ` · ${formatLibraryFileSize(item.fileSize)}` : ''}
+                        </span>
+                      </>
+                    )}
                   </div>
                   <h3 className="mt-1 font-display text-[17px] font-bold text-[#071f24] group-hover:text-[#025c47] transition-colors">
                     {lang === 'sw' ? item.titleSw : item.titleEn}
@@ -1549,12 +1569,28 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                   <p className="mt-1.5 text-[14px] text-slate-600 leading-relaxed">
                     {lang === 'sw' ? item.descSw : item.descEn}
                   </p>
-                  <div className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#025c47]">
-                    <span>{lang === 'sw' ? 'Soma Makala' : 'Read Item'}</span>
-                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                  <div className="mt-3.5 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setOpenGuide(item)}
+                      className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#025c47] hover:text-[#014737] cursor-pointer focus:outline-none focus-visible:underline"
+                    >
+                      <span>{lang === 'sw' ? 'Soma Makala' : 'Read Item'}</span>
+                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </button>
+                    {item.fileUrl && (
+                      <a
+                        href={item.fileUrl}
+                        download={item.fileName || undefined}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#026C52] hover:bg-[#015540] text-white text-[12px] font-bold transition-colors"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{lang === 'sw' ? 'Pakua' : 'Download'}</span>
+                      </a>
+                    )}
                   </div>
                 </div>
-              </button>
+              </div>
             ))}
           </div>
         </div>
@@ -2088,19 +2124,32 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
               </div>
             )}
             <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              {openGuide.url ? (
-                <a
-                  href={openGuide.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#F5A623] hover:bg-[#e59613] text-[#0b1f1c] text-[13px] font-bold"
-                >
-                  <span>{lang === 'sw' ? 'Fungua Faili / Kiungo' : 'Open File / Link'}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              ) : (
-                <span />
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {openGuide.fileUrl ? (
+                  <a
+                    href={openGuide.fileUrl}
+                    download={openGuide.fileName || undefined}
+                    className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#026C52] hover:bg-[#015540] text-white text-[13px] font-bold"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>
+                      {lang === 'sw' ? 'Pakua Faili' : 'Download File'}
+                      {openGuide.fileSize ? ` (${formatLibraryFileSize(openGuide.fileSize)})` : ''}
+                    </span>
+                  </a>
+                ) : null}
+                {openGuide.url ? (
+                  <a
+                    href={openGuide.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#F5A623] hover:bg-[#e59613] text-[#0b1f1c] text-[13px] font-bold"
+                  >
+                    <span>{lang === 'sw' ? 'Fungua Kiungo' : 'Open Link'}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : null}
+              </div>
               <button
                 type="button"
                 onClick={() => setOpenGuide(null)}

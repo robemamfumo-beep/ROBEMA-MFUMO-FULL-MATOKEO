@@ -4,7 +4,9 @@ import {
   BookOpen,
   Check,
   Cloud,
+  Download,
   ExternalLink,
+  FileText,
   Image as ImageIcon,
   Loader2,
   Megaphone,
@@ -14,6 +16,7 @@ import {
   RotateCcw,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { Lang } from '../i18n/translations';
 import {
@@ -104,6 +107,17 @@ const EMPTY_BOOK: WebsiteLibraryItem = {
   contentEn: '',
   url: '',
 };
+
+const LIBRARY_FILE_ACCEPT =
+  '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.epub,.png,.jpg,.jpeg,.webp';
+const LIBRARY_MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 const EMPTY_RESULT_LINK: WebsiteResultLink = {
   id: '',
@@ -208,6 +222,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   // Library item editor
   const [bookDraft, setBookDraft] = useState<WebsiteLibraryItem>(EMPTY_BOOK);
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const [uploadingBookFile, setUploadingBookFile] = useState(false);
 
   // Results link editor
   const [resultDraft, setResultDraft] = useState<WebsiteResultLink>(EMPTY_RESULT_LINK);
@@ -498,6 +513,15 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       contentSw: isSw ? activeContent : bookDraft.contentSw.trim() || activeContent,
       contentEn: isSw ? bookDraft.contentEn.trim() || activeContent : activeContent,
       url: bookDraft.url.trim(),
+      ...(bookDraft.fileId && bookDraft.fileUrl
+        ? {
+            fileId: bookDraft.fileId,
+            fileName: bookDraft.fileName || 'document',
+            fileSize: bookDraft.fileSize || 0,
+            fileUrl: bookDraft.fileUrl,
+            fileType: bookDraft.fileType || '',
+          }
+        : {}),
     };
 
     const nextLibrary = editingBookId
@@ -520,12 +544,135 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
     }
   };
 
+  const handleUploadLibraryFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > LIBRARY_MAX_UPLOAD_BYTES) {
+      onNotify(
+        lang === 'sw'
+          ? 'Ukubwa wa faili usizidi 8 MB.'
+          : 'File size must not exceed 8 MB.',
+        'error'
+      );
+      return;
+    }
+
+    setUploadingBookFile(true);
+    try {
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.readAsDataURL(file);
+      });
+
+      const res = await fetch('/api/admin/library-files', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({
+          fileName: file.name,
+          dataBase64,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        file?: {
+          fileId: string;
+          fileName: string;
+          fileSize: number;
+          fileType: string;
+          fileUrl: string;
+        };
+      };
+      if (!res.ok || !json.file) {
+        onNotify(
+          json.error ||
+            (lang === 'sw'
+              ? 'Imeshindikana kupakia faili kwenye seva.'
+              : 'Failed to upload file to server.'),
+          'error'
+        );
+        return;
+      }
+
+      const uploaded = json.file;
+      setBookDraft((p) => {
+        const nextTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        return {
+          ...p,
+          titleSw: p.titleSw || (lang === 'sw' ? nextTitle : ''),
+          titleEn: p.titleEn || (lang === 'en' ? nextTitle : ''),
+          fileId: uploaded.fileId,
+          fileName: uploaded.fileName,
+          fileSize: uploaded.fileSize,
+          fileUrl: uploaded.fileUrl,
+          fileType: uploaded.fileType,
+        };
+      });
+      onNotify(
+        lang === 'sw'
+          ? `Faili limepakiwa: ${uploaded.fileName}. Bonyeza "Ongeza kwenye Maktaba" au "Hifadhi Mabadiliko" kulichapisha.`
+          : `File uploaded: ${uploaded.fileName}. Click "Add to Library" or "Update Item" to publish it.`,
+        'success'
+      );
+    } catch {
+      onNotify(
+        lang === 'sw'
+          ? 'Hitilafu wakati wa kupakia faili.'
+          : 'Error uploading file.',
+        'error'
+      );
+    } finally {
+      setUploadingBookFile(false);
+    }
+  };
+
+  const handleRemoveDraftFile = async () => {
+    const prevId = bookDraft.fileId;
+    const isSavedOnServer = prevId && !settings.library.some((b) => b.fileId === prevId);
+    setBookDraft((p) => ({
+      ...p,
+      fileId: undefined,
+      fileName: undefined,
+      fileSize: undefined,
+      fileUrl: undefined,
+      fileType: undefined,
+    }));
+    if (isSavedOnServer && prevId) {
+      void fetch(`/api/admin/library-files/${encodeURIComponent(prevId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      }).catch(() => {});
+    }
+  };
+
   const handleDeleteBook = async (id: string) => {
+    const target = settings.library.find((b) => b.id === id);
     const nextLibrary = settings.library.filter((b) => b.id !== id);
-    await persistSettings(
+    const ok = await persistSettings(
       { ...settings, library: nextLibrary },
       lang === 'sw' ? 'Imeondolewa kwenye Maktaba.' : 'Removed from Library.'
     );
+    if (ok && target?.fileId) {
+      void fetch(`/api/admin/library-files/${encodeURIComponent(target.fileId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      }).catch(() => {});
+    }
     if (editingBookId === id) {
       setEditingBookId(null);
       setBookDraft(EMPTY_BOOK);
@@ -1527,13 +1674,90 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               className="w-full rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 py-2 text-xs text-slate-900 dark:text-white"
             />
 
+            {/* Upload real file (Books, Articles, Guides) */}
+            <div className="rounded-lg border border-dashed border-slate-300 dark:border-teal-500/40 bg-white/80 dark:bg-[#0B2420]/70 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <Upload className="h-3.5 w-3.5 text-[#026C52] dark:text-emerald-300" />
+                  <span>
+                    {lang === 'sw'
+                      ? 'Pakia Faili la Kitabu / Makala / Mwongozo (hadi 8 MB)'
+                      : 'Upload Book / Article / Guide File (max 8 MB)'}
+                  </span>
+                </div>
+                <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#026C52] hover:bg-[#015540] text-white text-[11px] font-bold cursor-pointer">
+                  {uploadingBookFile ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {uploadingBookFile
+                      ? lang === 'sw'
+                        ? 'Inapakia...'
+                        : 'Uploading...'
+                      : lang === 'sw'
+                        ? 'Chagua Faili'
+                        : 'Choose File'}
+                  </span>
+                  <input
+                    type="file"
+                    accept={LIBRARY_FILE_ACCEPT}
+                    disabled={uploadingBookFile}
+                    onChange={(e) => void handleUploadLibraryFile(e)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                {lang === 'sw'
+                  ? 'Aina zinazokubaliwa: PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), TXT, CSV, EPUB, PNG/JPG/WEBP. Zinahifadhiwa moja kwa moja kwenye seva ili watumiaji wapakue.'
+                  : 'Accepted: PDF, Word, Excel, PowerPoint, TXT, CSV, EPUB, PNG/JPG/WEBP. Stored directly on the server for visitors to download.'}
+              </p>
+
+              {bookDraft.fileUrl && bookDraft.fileName && (
+                <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-200 dark:border-emerald-700/50 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="h-4 w-4 text-[#026C52] dark:text-emerald-300 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
+                        {bookDraft.fileName}
+                      </div>
+                      <div className="text-[10px] text-slate-600 dark:text-slate-300">
+                        {(bookDraft.fileType || 'FILE').toUpperCase()}
+                        {bookDraft.fileSize ? ` · ${formatFileSize(bookDraft.fileSize)}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <a
+                      href={bookDraft.fileUrl}
+                      download={bookDraft.fileName}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10.5px] font-semibold text-[#026C52] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>{lang === 'sw' ? 'Pakua' : 'Download'}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveDraftFile()}
+                      aria-label={lang === 'sw' ? 'Ondoa faili' : 'Remove file'}
+                      className="p-1 rounded text-red-600 hover:bg-red-100 dark:hover:bg-red-950/50 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <input
               type="url"
               value={bookDraft.url}
               onChange={(e) => setBookDraft((p) => ({ ...p, url: e.target.value }))}
               placeholder={
                 lang === 'sw'
-                  ? 'Kiungo cha PDF / Google Drive (hiari, https://...)'
+                  ? 'Kiungo cha nje cha PDF / Google Drive (hiari, https://...)'
                   : 'External PDF / Drive link (optional, https://...)'
               }
               className="w-full h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
@@ -1542,7 +1766,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploadingBookFile}
                 className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-gradient-to-r from-[#026C52] to-[#0D9488] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
@@ -1587,8 +1811,29 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                         ? item.descSw || item.descEn
                         : item.descEn || item.descSw}
                     </div>
+                    {item.fileUrl && item.fileName && (
+                      <div className="mt-1 inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-[#026C52] dark:text-emerald-300">
+                        <FileText className="h-3 w-3 shrink-0" />
+                        <span className="truncate max-w-[200px]">{item.fileName}</span>
+                        {item.fileSize ? (
+                          <span className="text-slate-500 dark:text-slate-400 font-normal">
+                            ({formatFileSize(item.fileSize)})
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {item.fileUrl && (
+                      <a
+                        href={item.fileUrl}
+                        download={item.fileName || undefined}
+                        aria-label={lang === 'sw' ? 'Pakua faili' : 'Download file'}
+                        className="p-1.5 rounded-md text-[#026C52] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

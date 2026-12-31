@@ -15,6 +15,8 @@ var SCHOOLS_DIR = path.resolve(DATA_DIR, "schools");
 var AUTH_FILE = path.join(DATA_DIR, "admin-auth.json");
 var BRANDING_FILE = path.join(DATA_DIR, "branding.json");
 var WEBSITE_SETTINGS_FILE = path.join(DATA_DIR, "website-settings.json");
+var LIBRARY_FILES_DIR = path.resolve(DATA_DIR, "library-files");
+var LIBRARY_FILES_INDEX = path.join(LIBRARY_FILES_DIR, "index.json");
 var SCHOOLS_INDEX_FILE = path.join(DATA_DIR, "schools-index.json");
 var USERS_FILE = path.join(DATA_DIR, "users.json");
 var CLOUD_OWNER_FILE = path.join(DATA_DIR, "cloud-owner.json");
@@ -4500,6 +4502,11 @@ async function createApp(options = {}) {
       const titleEn = cleanSiteText(r.titleEn, 140) || titleSw;
       if (!titleSw && !titleEn) return null;
       const rawId = cleanSiteText(r.id, 64).replace(/[^a-zA-Z0-9_-]/g, "");
+      const fileId = cleanSiteText(r.fileId, 64).replace(/[^a-zA-Z0-9_-]/g, "");
+      const fileName = cleanSiteText(r.fileName, 180);
+      const fileSize = typeof r.fileSize === "number" && Number.isFinite(r.fileSize) && r.fileSize >= 0 ? Math.round(r.fileSize) : 0;
+      const fileUrl = cleanSiteUrl(r.fileUrl);
+      const fileType = cleanSiteText(r.fileType, 16).replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
       return {
         id: rawId || `lib_${Date.now()}_${idx}`,
         titleSw: titleSw || titleEn,
@@ -4510,7 +4517,14 @@ async function createApp(options = {}) {
         descEn: cleanSiteText(r.descEn, 320),
         contentSw: cleanSiteText(r.contentSw, 6e3),
         contentEn: cleanSiteText(r.contentEn, 6e3),
-        url: cleanSiteUrl(r.url)
+        url: cleanSiteUrl(r.url),
+        ...fileId && fileUrl ? {
+          fileId,
+          fileName: fileName || "document",
+          fileSize,
+          fileUrl,
+          fileType
+        } : {}
       };
     }).filter((v) => v !== null) : DEFAULT_SITE_LIBRARY;
     const ALLOWED_RESULT_CATEGORIES = /* @__PURE__ */ new Set([
@@ -4592,6 +4606,170 @@ async function createApp(options = {}) {
       console.error("Failed to save website settings:", err);
       res.status(500).json({ error: "Imeshindikana kuhifadhi mipangilio ya tovuti." });
     }
+  });
+  const LIBRARY_MAX_FILE_BYTES = 8 * 1024 * 1024;
+  const ALLOWED_LIBRARY_EXT_MIME = /* @__PURE__ */ new Map([
+    ["pdf", "application/pdf"],
+    ["doc", "application/msword"],
+    ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["xls", "application/vnd.ms-excel"],
+    ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ["ppt", "application/vnd.ms-powerpoint"],
+    ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ["txt", "text/plain; charset=utf-8"],
+    ["csv", "text/csv; charset=utf-8"],
+    ["epub", "application/epub+zip"],
+    ["png", "image/png"],
+    ["jpg", "image/jpeg"],
+    ["jpeg", "image/jpeg"],
+    ["webp", "image/webp"]
+  ]);
+  const readLibraryFilesIndex = () => {
+    try {
+      if (!fs.existsSync(LIBRARY_FILES_INDEX)) return [];
+      const parsed = JSON.parse(fs.readFileSync(LIBRARY_FILES_INDEX, "utf8"));
+      return Array.isArray(parsed?.files) ? parsed.files : [];
+    } catch {
+      return [];
+    }
+  };
+  const writeLibraryFilesIndex = (files) => {
+    if (!fs.existsSync(LIBRARY_FILES_DIR)) {
+      fs.mkdirSync(LIBRARY_FILES_DIR, { recursive: true });
+    }
+    atomicWriteJsonFile(LIBRARY_FILES_INDEX, JSON.stringify({ files }, null, 2));
+  };
+  const isValidLibraryFileId = (id) => /^libfile_[a-zA-Z0-9_-]{6,64}$/.test(id);
+  const sanitizeDownloadFileName = (rawName, fallbackExt) => {
+    const base = path.basename(rawName || "").replace(/[\r\n"\\/:*?<>|\u0000-\u001f]+/g, "_").trim();
+    const cleaned = base.replace(/\s+/g, " ").slice(0, 140);
+    if (!cleaned || cleaned === "." || cleaned === "..") {
+      return `document.${fallbackExt}`;
+    }
+    return cleaned;
+  };
+  app.post("/api/admin/library-files", requireAuth, requireSuperAdmin, (req, res) => {
+    try {
+      const body = req.body || {};
+      const rawName = typeof body.fileName === "string" ? body.fileName.trim() : "";
+      const rawBase64Input = typeof body.dataBase64 === "string" ? body.dataBase64.trim() : "";
+      if (!rawName || !rawBase64Input) {
+        res.status(400).json({ error: "Chagua faili sahihi la kupakia." });
+        return;
+      }
+      const ext = (path.extname(rawName).replace(/^\./, "").toLowerCase() || "").slice(0, 12);
+      const allowedMime = ALLOWED_LIBRARY_EXT_MIME.get(ext);
+      if (!allowedMime) {
+        res.status(400).json({
+          error: "Aina hii ya faili hairuhusiwi. Tumia PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), TXT, CSV, EPUB au picha (PNG/JPG/WEBP)."
+        });
+        return;
+      }
+      const commaIdx = rawBase64Input.indexOf(",");
+      const pureBase64 = rawBase64Input.startsWith("data:") && commaIdx !== -1 ? rawBase64Input.slice(commaIdx + 1) : rawBase64Input;
+      const normalizedBase64 = pureBase64.replace(/\s+/g, "");
+      if (!normalizedBase64 || !/^[A-Za-z0-9+/=]+$/.test(normalizedBase64)) {
+        res.status(400).json({ error: "Muundo wa faili haujasomeka." });
+        return;
+      }
+      const buffer = Buffer.from(normalizedBase64, "base64");
+      if (buffer.length === 0) {
+        res.status(400).json({ error: "Faili ni tupu." });
+        return;
+      }
+      if (buffer.length > LIBRARY_MAX_FILE_BYTES) {
+        res.status(413).json({ error: "Ukubwa wa faili usizidi 8 MB." });
+        return;
+      }
+      if (!fs.existsSync(LIBRARY_FILES_DIR)) {
+        fs.mkdirSync(LIBRARY_FILES_DIR, { recursive: true });
+      }
+      const fileId = `libfile_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
+      const diskPath = path.resolve(LIBRARY_FILES_DIR, `${fileId}.${ext}`);
+      if (!diskPath.startsWith(LIBRARY_FILES_DIR + path.sep)) {
+        res.status(400).json({ error: "Njia ya faili si sahihi." });
+        return;
+      }
+      fs.writeFileSync(diskPath, buffer);
+      const safeName = sanitizeDownloadFileName(rawName, ext);
+      const meta = {
+        id: fileId,
+        originalName: safeName,
+        ext,
+        mimeType: allowedMime,
+        sizeBytes: buffer.length,
+        uploadedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const files = readLibraryFilesIndex().filter((f) => f.id !== fileId);
+      files.unshift(meta);
+      writeLibraryFilesIndex(files);
+      res.json({
+        ok: true,
+        file: {
+          fileId: meta.id,
+          fileName: meta.originalName,
+          fileSize: meta.sizeBytes,
+          fileType: meta.ext,
+          fileUrl: `/api/public/library-files/${meta.id}`
+        }
+      });
+    } catch (err) {
+      console.error("Failed to upload library file:", err);
+      res.status(500).json({ error: "Imeshindikana kupakia faili kwenye seva." });
+    }
+  });
+  app.delete("/api/admin/library-files/:fileId", requireAuth, requireSuperAdmin, (req, res) => {
+    try {
+      const fileId = String(req.params.fileId || "").trim();
+      if (!isValidLibraryFileId(fileId)) {
+        res.status(400).json({ error: "Kitambulisho cha faili si sahihi." });
+        return;
+      }
+      const files = readLibraryFilesIndex();
+      const target = files.find((f) => f.id === fileId);
+      if (target && ALLOWED_LIBRARY_EXT_MIME.has(target.ext)) {
+        const diskPath = path.resolve(LIBRARY_FILES_DIR, `${target.id}.${target.ext}`);
+        if (diskPath.startsWith(LIBRARY_FILES_DIR + path.sep) && fs.existsSync(diskPath)) {
+          fs.unlinkSync(diskPath);
+        }
+      }
+      writeLibraryFilesIndex(files.filter((f) => f.id !== fileId));
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("Failed to delete library file:", err);
+      res.status(500).json({ error: "Imeshindikana kufuta faili." });
+    }
+  });
+  app.get("/api/public/library-files/:fileId", (req, res) => {
+    if (!checkPublicRateLimit(req.ip || "", "pub-lib-dl", 60)) {
+      res.status(429).json({ error: "Maombi mengi mno. Tafadhali subiri kidogo." });
+      return;
+    }
+    const fileId = String(req.params.fileId || "").trim();
+    if (!isValidLibraryFileId(fileId)) {
+      res.status(404).json({ error: "Faili halijapatikana." });
+      return;
+    }
+    const meta = readLibraryFilesIndex().find((f) => f.id === fileId);
+    if (!meta || !ALLOWED_LIBRARY_EXT_MIME.has(meta.ext)) {
+      res.status(404).json({ error: "Faili halijapatikana." });
+      return;
+    }
+    const diskPath = path.resolve(LIBRARY_FILES_DIR, `${meta.id}.${meta.ext}`);
+    if (!diskPath.startsWith(LIBRARY_FILES_DIR + path.sep) || !fs.existsSync(diskPath)) {
+      res.status(404).json({ error: "Faili halijapatikana kwenye seva." });
+      return;
+    }
+    const safeName = sanitizeDownloadFileName(meta.originalName, meta.ext);
+    const asciiName = safeName.replace(/[^\x20-\x7E]/g, "_");
+    res.setHeader("Content-Type", ALLOWED_LIBRARY_EXT_MIME.get(meta.ext) || "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
+    );
+    res.sendFile(diskPath);
   });
   app.get("/api/version", (_req, res) => {
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");

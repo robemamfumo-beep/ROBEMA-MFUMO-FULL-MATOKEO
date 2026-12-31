@@ -143,6 +143,14 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
           const titleEn = cleanStr(r.titleEn, 140) || titleSw;
           if (!titleSw && !titleEn) return null;
           const id = cleanStr(r.id, 64).replace(/[^a-zA-Z0-9_-]/g, '') || `lib_${Date.now()}_${idx}`;
+          const fileId = cleanStr(r.fileId, 64).replace(/[^a-zA-Z0-9_-]/g, '');
+          const fileName = cleanStr(r.fileName, 180);
+          const fileSize =
+            typeof r.fileSize === 'number' && Number.isFinite(r.fileSize) && r.fileSize >= 0
+              ? Math.round(r.fileSize)
+              : 0;
+          const fileUrl = cleanUrl(r.fileUrl);
+          const fileType = cleanStr(r.fileType, 16).replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
           return {
             id,
             titleSw: titleSw || titleEn,
@@ -154,6 +162,15 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
             contentSw: cleanStr(r.contentSw, 6000),
             contentEn: cleanStr(r.contentEn, 6000),
             url: cleanUrl(r.url),
+            ...(fileId && fileUrl
+              ? {
+                  fileId,
+                  fileName: fileName || 'document',
+                  fileSize,
+                  fileUrl,
+                  fileType,
+                }
+              : {}),
           };
         })
         .filter((v): v is WebsiteLibraryItem => v !== null)

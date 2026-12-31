@@ -32,6 +32,11 @@ export interface WebsiteLibraryItem {
   contentSw: string;
   contentEn: string;
   url: string;
+  fileId?: string;
+  fileName?: string;
+  fileSize?: number;
+  fileUrl?: string;
+  fileType?: string;
 }
 
 export type WebsiteResultCategory =
