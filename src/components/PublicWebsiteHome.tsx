@@ -566,9 +566,39 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
   }, [resultLinks, resultCategoryFilter]);
 
   const tickerItems = useMemo(() => {
-    const base = displayAnnouncements.slice(0, 6);
-    return base.length > 0 ? [...base, ...base] : [];
-  }, [displayAnnouncements]);
+    const items: PublicAnnouncement[] = [];
+    const noticeTitle = (
+      lang === 'sw'
+        ? siteSettings.noticeBanner.titleSw || siteSettings.noticeBanner.titleEn
+        : siteSettings.noticeBanner.titleEn || siteSettings.noticeBanner.titleSw
+    ).trim();
+    const noticeBody = (
+      lang === 'sw'
+        ? siteSettings.noticeBanner.bodySw || siteSettings.noticeBanner.bodyEn
+        : siteSettings.noticeBanner.bodyEn || siteSettings.noticeBanner.bodySw
+    ).trim();
+
+    if (siteSettings.noticeBanner.enabled && (noticeTitle || noticeBody)) {
+      items.push({
+        id: 'featured-notice-ticker',
+        title:
+          noticeTitle ||
+          (lang === 'sw'
+            ? siteSettings.noticeBanner.labelSw
+            : siteSettings.noticeBanner.labelEn),
+        body: noticeBody,
+        audience: 'all',
+        priority: 'important',
+        schoolId: 'ALL',
+        createdAt: siteSettings.updatedAt || new Date().toISOString(),
+      });
+    }
+
+    for (const ann of displayAnnouncements.slice(0, 6)) {
+      items.push(ann);
+    }
+    return items.length > 0 ? [...items, ...items] : [];
+  }, [displayAnnouncements, lang, siteSettings.noticeBanner, siteSettings.updatedAt]);
 
   const showSpecialNotice =
     siteSettings.noticeBanner.enabled &&
@@ -909,19 +939,25 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
 
           <div className="robema-ticker-wrap flex-1 overflow-hidden flex items-center min-w-0">
             <div className="robema-ticker-track gap-8 px-6 text-[12.5px] sm:text-[13px] text-slate-200">
-              {tickerItems.map((ann, idx) => (
-                <button
-                  key={`${ann.id}-${idx}`}
-                  type="button"
-                  onClick={() => setOpenAnnouncement(ann)}
-                  className="inline-flex items-center gap-3 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>{ann.title}</span>
-                  <span aria-hidden="true" className="text-slate-500">
-                    |
-                  </span>
-                </button>
-              ))}
+              {tickerItems.map((ann, idx) => {
+                const flatBody = (ann.body || '').replace(/\s+/g, ' ').trim();
+                return (
+                  <button
+                    key={`${ann.id}-${idx}`}
+                    type="button"
+                    onClick={() => setOpenAnnouncement(ann)}
+                    className="inline-flex items-center gap-2.5 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span className="font-semibold text-white">{ann.title}</span>
+                    {flatBody && (
+                      <span className="text-slate-300">— {flatBody}</span>
+                    )}
+                    <span aria-hidden="true" className="text-slate-500 ml-1.5">
+                      |
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

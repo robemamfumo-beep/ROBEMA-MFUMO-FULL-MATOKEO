@@ -1197,7 +1197,7 @@
   align-items: center;
   white-space: nowrap;
   width: max-content;
-  animation: robema-ticker-scroll 34s linear infinite;
+  animation: robema-ticker-scroll 56s linear infinite;
 }
 
 .robema-ticker-wrap:hover .robema-ticker-track {

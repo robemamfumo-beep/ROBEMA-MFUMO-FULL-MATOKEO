@@ -458,11 +458,11 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
 
   const handleSaveBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    const titleSw = bookDraft.titleSw.trim();
-    const titleEn = bookDraft.titleEn.trim() || titleSw;
-    if (!titleSw && !titleEn) {
+    const isSw = lang === 'sw';
+    const activeTitle = (isSw ? bookDraft.titleSw : bookDraft.titleEn).trim();
+    if (!activeTitle) {
       onNotify(
-        lang === 'sw'
+        isSw
           ? 'Weka kichwa cha kitabu au makala.'
           : 'Enter a book or article title.',
         'error'
@@ -470,16 +470,25 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       return;
     }
 
+    const activeCategory = (isSw ? bookDraft.categorySw : bookDraft.categoryEn).trim();
+    const activeDesc = (isSw ? bookDraft.descSw : bookDraft.descEn).trim();
+    const activeContent = (isSw ? bookDraft.contentSw : bookDraft.contentEn).trim();
+    const defaultCat = isSw ? 'Makala' : 'Article';
+
     const item: WebsiteLibraryItem = {
       id: editingBookId || `lib_${Date.now()}`,
-      titleSw: titleSw || titleEn,
-      titleEn,
-      categorySw: bookDraft.categorySw.trim() || 'Makala',
-      categoryEn: bookDraft.categoryEn.trim() || 'Article',
-      descSw: bookDraft.descSw.trim(),
-      descEn: bookDraft.descEn.trim(),
-      contentSw: bookDraft.contentSw.trim(),
-      contentEn: bookDraft.contentEn.trim(),
+      titleSw: isSw ? activeTitle : bookDraft.titleSw.trim() || activeTitle,
+      titleEn: isSw ? bookDraft.titleEn.trim() || activeTitle : activeTitle,
+      categorySw: isSw
+        ? activeCategory || defaultCat
+        : bookDraft.categorySw.trim() || activeCategory || defaultCat,
+      categoryEn: isSw
+        ? bookDraft.categoryEn.trim() || activeCategory || defaultCat
+        : activeCategory || defaultCat,
+      descSw: isSw ? activeDesc : bookDraft.descSw.trim() || activeDesc,
+      descEn: isSw ? bookDraft.descEn.trim() || activeDesc : activeDesc,
+      contentSw: isSw ? activeContent : bookDraft.contentSw.trim() || activeContent,
+      contentEn: isSw ? bookDraft.contentEn.trim() || activeContent : activeContent,
       url: bookDraft.url.trim(),
     };
 
@@ -517,11 +526,11 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
 
   const handleSaveResultLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    const titleSw = resultDraft.titleSw.trim();
-    const titleEn = resultDraft.titleEn.trim() || titleSw;
-    if (!titleSw && !titleEn) {
+    const isSw = lang === 'sw';
+    const activeTitle = (isSw ? resultDraft.titleSw : resultDraft.titleEn).trim();
+    if (!activeTitle) {
       onNotify(
-        lang === 'sw'
+        isSw
           ? 'Andika kichwa cha link ya matokeo.'
           : 'Please enter a title for the results link.',
         'error'
@@ -531,7 +540,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
     const cleanUrl = normalizeResultUrl(resultDraft.url);
     if (!cleanUrl) {
       onNotify(
-        lang === 'sw'
+        isSw
           ? 'Weka link sahihi (mfano: https://matokeo.necta.go.tz/... au /?parent=1).'
           : 'Please enter a valid URL (e.g. https://matokeo.necta.go.tz/... or /?parent=1).',
         'error'
@@ -542,16 +551,22 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
     const resolvedYear =
       resultDraft.year.trim().replace(/[^0-9/\- ]/g, '').slice(0, 16) ||
       String(new Date().getFullYear());
-    const finalTitleSw = appendYearIfMissing(titleSw || titleEn, resolvedYear);
-    const finalTitleEn = appendYearIfMissing(titleEn, resolvedYear);
+    const finalActiveTitle = appendYearIfMissing(activeTitle, resolvedYear);
+    const otherTitleRaw = (isSw ? resultDraft.titleEn : resultDraft.titleSw).trim();
+    const finalOtherTitle = otherTitleRaw
+      ? appendYearIfMissing(otherTitleRaw, resolvedYear)
+      : finalActiveTitle;
+
+    const activeSubtitle = (isSw ? resultDraft.subtitleSw : resultDraft.subtitleEn).trim();
+    const otherSubtitleRaw = (isSw ? resultDraft.subtitleEn : resultDraft.subtitleSw).trim();
 
     const item: WebsiteResultLink = {
       id: editingResultId || `res_${Date.now()}`,
       category: resultDraft.category,
-      titleSw: finalTitleSw,
-      titleEn: finalTitleEn,
-      subtitleSw: resultDraft.subtitleSw.trim(),
-      subtitleEn: resultDraft.subtitleEn.trim(),
+      titleSw: isSw ? finalActiveTitle : finalOtherTitle,
+      titleEn: isSw ? finalOtherTitle : finalActiveTitle,
+      subtitleSw: isSw ? activeSubtitle : otherSubtitleRaw || activeSubtitle,
+      subtitleEn: isSw ? otherSubtitleRaw || activeSubtitle : activeSubtitle,
       year: resolvedYear,
       url: cleanUrl,
     };
@@ -756,14 +771,17 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  {lang === 'sw' ? 'Kichwa (Kiswahili) *' : 'Title (Kiswahili) *'}
+                  {lang === 'sw' ? 'Kichwa cha Matokeo *' : 'Results Title *'}
                 </label>
                 <input
                   type="text"
-                  value={resultDraft.titleSw}
-                  onChange={(e) =>
-                    setResultDraft((prev) => ({ ...prev, titleSw: e.target.value }))
-                  }
+                  value={lang === 'sw' ? resultDraft.titleSw : resultDraft.titleEn}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setResultDraft((prev) =>
+                      lang === 'sw' ? { ...prev, titleSw: value } : { ...prev, titleEn: value }
+                    );
+                  }}
                   placeholder={
                     lang === 'sw'
                       ? 'Mfano: Matokeo ya Darasa la VII (PSLE)'
@@ -774,54 +792,24 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  {lang === 'sw' ? 'Title (English)' : 'Title (English)'}
+                  {lang === 'sw' ? 'Maelezo Mafupi' : 'Short Description'}
                 </label>
                 <input
                   type="text"
-                  value={resultDraft.titleEn}
-                  onChange={(e) =>
-                    setResultDraft((prev) => ({ ...prev, titleEn: e.target.value }))
-                  }
-                  placeholder="e.g. Standard VII Results (PSLE)"
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  {lang === 'sw'
-                    ? 'Maelezo Mafupi (Kiswahili)'
-                    : 'Short Description (Kiswahili)'}
-                </label>
-                <input
-                  type="text"
-                  value={resultDraft.subtitleSw}
-                  onChange={(e) =>
-                    setResultDraft((prev) => ({ ...prev, subtitleSw: e.target.value }))
-                  }
+                  value={lang === 'sw' ? resultDraft.subtitleSw : resultDraft.subtitleEn}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setResultDraft((prev) =>
+                      lang === 'sw'
+                        ? { ...prev, subtitleSw: value }
+                        : { ...prev, subtitleEn: value }
+                    );
+                  }}
                   placeholder={
                     lang === 'sw'
-                      ? 'Mfano: Mock Mkoa wa Mwanza / NECTA'
-                      : 'e.g. Mwanza Region Mock / NECTA'
+                      ? 'Mfano: NECTA / Mock Mkoa wa Mwanza'
+                      : 'e.g. NECTA / Mwanza Region Mock'
                   }
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  {lang === 'sw'
-                    ? 'Short Description (English)'
-                    : 'Short Description (English)'}
-                </label>
-                <input
-                  type="text"
-                  value={resultDraft.subtitleEn}
-                  onChange={(e) =>
-                    setResultDraft((prev) => ({ ...prev, subtitleEn: e.target.value }))
-                  }
-                  placeholder="e.g. Official examination results portal"
                   className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-teal-500/30 bg-white dark:bg-[#0B2420] text-xs text-slate-900 dark:text-white"
                 />
               </div>
@@ -911,7 +899,9 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                           className="block text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline truncate"
                         >
                           {appendYearIfMissing(
-                            lang === 'sw' ? item.titleSw : item.titleEn,
+                            lang === 'sw'
+                              ? item.titleSw || item.titleEn
+                              : item.titleEn || item.titleSw,
                             item.year || String(new Date().getFullYear())
                           )}
                         </a>
@@ -940,7 +930,13 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                           type="button"
                           onClick={() => {
                             setEditingResultId(item.id);
-                            setResultDraft(item);
+                            setResultDraft({
+                              ...item,
+                              titleSw: item.titleSw || item.titleEn,
+                              titleEn: item.titleEn || item.titleSw,
+                              subtitleSw: item.subtitleSw || item.subtitleEn,
+                              subtitleEn: item.subtitleEn || item.subtitleSw,
+                            });
                           }}
                           aria-label={lang === 'sw' ? 'Hariri' : 'Edit'}
                           className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#0F2E29] cursor-pointer"
@@ -990,61 +986,57 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-3">
               <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                <span>{lang === 'sw' ? 'Kichwa (Kiswahili)' : 'Title (Kiswahili)'}</span>
+                <span>{lang === 'sw' ? 'Kichwa' : 'Title'}</span>
                 <input
                   type="text"
-                  value={settings.noticeBanner.titleSw}
-                  onChange={(e) =>
+                  value={
+                    lang === 'sw'
+                      ? settings.noticeBanner.titleSw
+                      : settings.noticeBanner.titleEn
+                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
                     setSettings((prev) => ({
                       ...prev,
-                      noticeBanner: { ...prev.noticeBanner, titleSw: e.target.value },
-                    }))
+                      noticeBanner:
+                        lang === 'sw'
+                          ? { ...prev.noticeBanner, titleSw: value }
+                          : { ...prev.noticeBanner, titleEn: value },
+                    }));
+                  }}
+                  placeholder={
+                    lang === 'sw'
+                      ? 'Mfano: Usajili wa shule mpya umeanza'
+                      : 'e.g. New school registration is open'
                   }
-                  placeholder="Mfano: Usajili wa shule mpya umeanza"
                   className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                <span>{lang === 'sw' ? 'Kichwa (English)' : 'Title (English)'}</span>
-                <input
-                  type="text"
-                  value={settings.noticeBanner.titleEn}
-                  onChange={(e) =>
-                    setSettings((prev) => ({
-                      ...prev,
-                      noticeBanner: { ...prev.noticeBanner, titleEn: e.target.value },
-                    }))
-                  }
-                  placeholder="e.g. New school registration is open"
-                  className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                <span>{lang === 'sw' ? 'Maelezo (Kiswahili)' : 'Message (Kiswahili)'}</span>
+                <span>{lang === 'sw' ? 'Maelezo' : 'Message'}</span>
                 <textarea
                   rows={2}
-                  value={settings.noticeBanner.bodySw}
-                  onChange={(e) =>
-                    setSettings((prev) => ({
-                      ...prev,
-                      noticeBanner: { ...prev.noticeBanner, bodySw: e.target.value },
-                    }))
+                  value={
+                    lang === 'sw'
+                      ? settings.noticeBanner.bodySw
+                      : settings.noticeBanner.bodyEn
                   }
-                  className="rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 py-2 text-xs text-slate-900 dark:text-white"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                <span>{lang === 'sw' ? 'Maelezo (English)' : 'Message (English)'}</span>
-                <textarea
-                  rows={2}
-                  value={settings.noticeBanner.bodyEn}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const value = e.target.value;
                     setSettings((prev) => ({
                       ...prev,
-                      noticeBanner: { ...prev.noticeBanner, bodyEn: e.target.value },
-                    }))
+                      noticeBanner:
+                        lang === 'sw'
+                          ? { ...prev.noticeBanner, bodySw: value }
+                          : { ...prev.noticeBanner, bodyEn: value },
+                    }));
+                  }}
+                  placeholder={
+                    lang === 'sw'
+                      ? 'Andika maelezo mafupi ya notice yatakayotembea juu ya tovuti...'
+                      : 'Write the notice message to display and scroll on the website...'
                   }
                   className="rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 py-2 text-xs text-slate-900 dark:text-white"
                 />
@@ -1055,7 +1047,36 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => void persistSettings(settings)}
+                onClick={() => {
+                  const isSw = lang === 'sw';
+                  const activeTitle = (isSw
+                    ? settings.noticeBanner.titleSw
+                    : settings.noticeBanner.titleEn
+                  ).trim();
+                  const activeBody = (isSw
+                    ? settings.noticeBanner.bodySw
+                    : settings.noticeBanner.bodyEn
+                  ).trim();
+                  const nextSettings: WebsiteSettings = {
+                    ...settings,
+                    noticeBanner: {
+                      ...settings.noticeBanner,
+                      titleSw: isSw
+                        ? activeTitle
+                        : settings.noticeBanner.titleSw.trim() || activeTitle,
+                      titleEn: isSw
+                        ? settings.noticeBanner.titleEn.trim() || activeTitle
+                        : activeTitle,
+                      bodySw: isSw
+                        ? activeBody
+                        : settings.noticeBanner.bodySw.trim() || activeBody,
+                      bodyEn: isSw
+                        ? settings.noticeBanner.bodyEn.trim() || activeBody
+                        : activeBody,
+                    },
+                  };
+                  void persistSettings(nextSettings);
+                }}
                 className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-gradient-to-r from-[#026C52] to-[#0D9488] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
@@ -1414,68 +1435,65 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="text"
-                value={bookDraft.titleSw}
-                onChange={(e) => setBookDraft((p) => ({ ...p, titleSw: e.target.value }))}
-                placeholder={lang === 'sw' ? 'Kichwa (Kiswahili) *' : 'Title (Kiswahili) *'}
+                value={lang === 'sw' ? bookDraft.titleSw : bookDraft.titleEn}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setBookDraft((p) =>
+                    lang === 'sw' ? { ...p, titleSw: value } : { ...p, titleEn: value }
+                  );
+                }}
+                placeholder={
+                  lang === 'sw' ? 'Kichwa cha Kitabu / Makala *' : 'Book / Article Title *'
+                }
                 className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
               />
               <input
                 type="text"
-                value={bookDraft.titleEn}
-                onChange={(e) => setBookDraft((p) => ({ ...p, titleEn: e.target.value }))}
-                placeholder={lang === 'sw' ? 'Kichwa (English)' : 'Title (English)'}
-                className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="text"
-                value={bookDraft.categorySw}
-                onChange={(e) => setBookDraft((p) => ({ ...p, categorySw: e.target.value }))}
-                placeholder={lang === 'sw' ? 'Aina (mfano: Kitabu, Makala, Mwongozo)' : 'Category (Swahili)'}
-                className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="text"
-                value={bookDraft.categoryEn}
-                onChange={(e) => setBookDraft((p) => ({ ...p, categoryEn: e.target.value }))}
-                placeholder={lang === 'sw' ? 'Aina (English, e.g. Book, Guide)' : 'Category (English)'}
-                className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="text"
-                value={bookDraft.descSw}
-                onChange={(e) => setBookDraft((p) => ({ ...p, descSw: e.target.value }))}
-                placeholder={lang === 'sw' ? 'Maelezo mafupi (Kiswahili)' : 'Short description (Swahili)'}
-                className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="text"
-                value={bookDraft.descEn}
-                onChange={(e) => setBookDraft((p) => ({ ...p, descEn: e.target.value }))}
-                placeholder={lang === 'sw' ? 'Maelezo mafupi (English)' : 'Short description (English)'}
+                value={lang === 'sw' ? bookDraft.categorySw : bookDraft.categoryEn}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setBookDraft((p) =>
+                    lang === 'sw' ? { ...p, categorySw: value } : { ...p, categoryEn: value }
+                  );
+                }}
+                placeholder={
+                  lang === 'sw'
+                    ? 'Aina (mfano: Kitabu, Makala, Mwongozo)'
+                    : 'Category (e.g. Book, Article, Guide)'
+                }
                 className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <textarea
-                rows={3}
-                value={bookDraft.contentSw}
-                onChange={(e) => setBookDraft((p) => ({ ...p, contentSw: e.target.value }))}
-                placeholder={
-                  lang === 'sw' ? 'Maudhui kamili ya makala / kitabu (Kiswahili)...' : 'Full content (Swahili)...'
-                }
-                className="rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
-              <textarea
-                rows={3}
-                value={bookDraft.contentEn}
-                onChange={(e) => setBookDraft((p) => ({ ...p, contentEn: e.target.value }))}
-                placeholder={
-                  lang === 'sw' ? 'Maudhui kamili (English)...' : 'Full content (English)...'
-                }
-                className="rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
-            </div>
+            <input
+              type="text"
+              value={lang === 'sw' ? bookDraft.descSw : bookDraft.descEn}
+              onChange={(e) => {
+                const value = e.target.value;
+                setBookDraft((p) =>
+                  lang === 'sw' ? { ...p, descSw: value } : { ...p, descEn: value }
+                );
+              }}
+              placeholder={lang === 'sw' ? 'Maelezo mafupi' : 'Short description'}
+              className="w-full h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
+            />
+
+            <textarea
+              rows={3}
+              value={lang === 'sw' ? bookDraft.contentSw : bookDraft.contentEn}
+              onChange={(e) => {
+                const value = e.target.value;
+                setBookDraft((p) =>
+                  lang === 'sw' ? { ...p, contentSw: value } : { ...p, contentEn: value }
+                );
+              }}
+              placeholder={
+                lang === 'sw'
+                  ? 'Maudhui kamili ya makala / kitabu...'
+                  : 'Full content of article / book...'
+              }
+              className="w-full rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 py-2 text-xs text-slate-900 dark:text-white"
+            />
 
             <input
               type="url"
@@ -1523,13 +1541,19 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="text-[11px] font-medium text-[#025C47] dark:text-emerald-300">
-                      {lang === 'sw' ? item.categorySw : item.categoryEn}
+                      {lang === 'sw'
+                        ? item.categorySw || item.categoryEn
+                        : item.categoryEn || item.categorySw}
                     </div>
                     <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                      {lang === 'sw' ? item.titleSw : item.titleEn}
+                      {lang === 'sw'
+                        ? item.titleSw || item.titleEn
+                        : item.titleEn || item.titleSw}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                      {lang === 'sw' ? item.descSw : item.descEn}
+                      {lang === 'sw'
+                        ? item.descSw || item.descEn
+                        : item.descEn || item.descSw}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -1537,7 +1561,17 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                       type="button"
                       onClick={() => {
                         setEditingBookId(item.id);
-                        setBookDraft(item);
+                        setBookDraft({
+                          ...item,
+                          titleSw: item.titleSw || item.titleEn,
+                          titleEn: item.titleEn || item.titleSw,
+                          categorySw: item.categorySw || item.categoryEn,
+                          categoryEn: item.categoryEn || item.categorySw,
+                          descSw: item.descSw || item.descEn,
+                          descEn: item.descEn || item.descSw,
+                          contentSw: item.contentSw || item.contentEn,
+                          contentEn: item.contentEn || item.contentSw,
+                        });
                       }}
                       aria-label={lang === 'sw' ? 'Hariri' : 'Edit'}
                       className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#0F2E29] cursor-pointer"
