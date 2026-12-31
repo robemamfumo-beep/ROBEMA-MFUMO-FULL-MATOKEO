@@ -1,6 +1,28 @@
 ---
 deployment:
   tasks:
-    - npm run build
-    - /bin/mkdir -p "$HOME/public_html"
-    - /usr/bin/rsync -a --delete dist/ "$HOME/public_html/"
+    # 1. Njia za folda (APP_DIR lazima ilingane na "Application root" ya Node.js App)
+    - export APP_DIR="$HOME/robema-app"
+    - export WEB_DIR="$HOME/public_html"
+    - export NODE_ACTIVATE="$HOME/nodevenv/robema-app/22/bin/activate"
+
+    # 2. Deployment nzima kwa mnyororo mmoja: hatua ikishindikana, zinazofuata hazifanyiki
+    - >-
+      export REPO_DIR="$PWD" &&
+      test -f "$NODE_ACTIVATE" &&
+      /bin/mkdir -p "$APP_DIR/tmp" "$WEB_DIR" &&
+      /usr/bin/rsync -a
+      --exclude=.git --exclude=node_modules --exclude=.data --exclude=.env --exclude=tmp --exclude=dist
+      "$REPO_DIR/" "$APP_DIR/" &&
+      . "$NODE_ACTIVATE" &&
+      cd "$APP_DIR" &&
+      npm install --include=dev --no-audit --no-fund --legacy-peer-deps &&
+      npm run build:cpanel &&
+      /usr/bin/rsync -a
+      --exclude=/index.html --exclude=/manifest.json --exclude=/manifest.webmanifest
+      --exclude='/pwa-*.png' --exclude=/apple-touch-icon.png
+      "$APP_DIR/dist/" "$WEB_DIR/" &&
+      for f in index.html manifest.json manifest.webmanifest apple-touch-icon.png pwa-192x192.png pwa-512x512.png pwa-maskable-512x512.png;
+      do if [ -f "$WEB_DIR/$f" ]; then /bin/mv "$WEB_DIR/$f" "$WEB_DIR/$f.bak"; fi; done &&
+      /bin/touch "$APP_DIR/tmp/restart.txt" &&
+      echo "Deployment imekamilika"
