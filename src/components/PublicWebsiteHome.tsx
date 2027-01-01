@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Award,
   BookOpen,
-  CalendarDays,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -25,7 +24,6 @@ import {
   QrCode,
   School,
   Send,
-  Wallet,
   X,
 } from 'lucide-react';
 import { Lang } from '../i18n/translations';
@@ -812,7 +810,7 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
               {loginDropdownOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-slate-200 shadow-xl py-2 z-50"
+                  className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-slate-200 shadow-xl py-2 z-50"
                 >
                   <button
                     type="button"
@@ -857,58 +855,6 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                       </div>
                     </div>
                   </button>
-
-                  <div className="my-1 border-t border-slate-100" role="separator" />
-
-                  <a
-                    href="https://mapato-na-matumizi-mfumo.vercel.app/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    role="menuitem"
-                    onClick={() => setLoginDropdownOpen(false)}
-                    className="w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <Wallet className="w-4 h-4 text-[#B45309] mt-0.5 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2 text-[13.5px] font-bold text-[#0f1f1b]">
-                        <span className="truncate">
-                          {lang === 'sw'
-                            ? 'Mfumo wa Michango ya Shule'
-                            : 'School Contributions System'}
-                        </span>
-                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      </div>
-                      <div className="text-[12px] text-slate-500">
-                        {lang === 'sw'
-                          ? 'Mapato, matumizi na risiti'
-                          : 'Income, expenses & receipts'}
-                      </div>
-                    </div>
-                  </a>
-
-                  <a
-                    href="https://mfumo-wa-ratiba.vercel.app/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    role="menuitem"
-                    onClick={() => setLoginDropdownOpen(false)}
-                    className="w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <CalendarDays className="w-4 h-4 text-[#0F766E] mt-0.5 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2 text-[13.5px] font-bold text-[#0f1f1b]">
-                        <span className="truncate">
-                          {lang === 'sw' ? 'Mfumo wa Ratiba' : 'Timetable System'}
-                        </span>
-                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      </div>
-                      <div className="text-[12px] text-slate-500">
-                        {lang === 'sw'
-                          ? 'Ratiba za vipindi na walimu'
-                          : 'Class & teacher timetables'}
-                      </div>
-                    </div>
-                  </a>
                 </div>
               )}
             </div>
