@@ -1,0 +1,980 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // GLOBAL SAFETY NET (Default Deny Catch-All — unauthenticated denied ALL)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL HELPERS & RBAC PRIMITIVES
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'robemamfumo@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isBootstrapAdmin() || (hasUserDoc() && userData().isActive == true);
+    }
+
+    function userRole() {
+      return isBootstrapAdmin() ? 'ADMIN_MKUU' : (hasUserDoc() ? userData().role : '');
+    }
+
+    function userClassId() {
+      return hasUserDoc() && ('assignedClassId' in userData())
+        ? userData().assignedClassId
+        : '';
+    }
+
+    function userSchoolId() {
+      return hasUserDoc() && ('schoolId' in userData()) && userData().schoolId is string && userData().schoolId.size() > 0
+        ? userData().schoolId
+        : 'default';
+    }
+
+    function inSchool(schoolId) {
+      return isAdmin() || (isActiveUser() && userSchoolId() == schoolId);
+    }
+
+    function isAdmin() {
+      return isActiveUser() && userRole() == 'ADMIN_MKUU';
+    }
+
+    function isHeadTeacher() {
+      return isActiveUser() && userRole() == 'MWALIMU_MKUU';
+    }
+
+    function isFinanceTeacher() {
+      return isActiveUser() && userRole() == 'MWALIMU_FEDHA';
+    }
+
+    function isClassTeacher() {
+      return isActiveUser() && userRole() == 'MWALIMU_DARASA';
+    }
+
+    function isLeadershipOrFinance() {
+      return isAdmin() || isHeadTeacher() || isFinanceTeacher();
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || data[key] is number;
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptionalMap(data, key) {
+      return !(key in data) || data[key] is map;
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Strict keys & types; NO passwords allowed)
+    // =========================================================================
+    function isValidUser(data) {
+      return !('password' in data)
+        && !('passwordHash' in data)
+        && data.keys().hasAll(['id', 'fullName', 'email', 'role', 'isActive', 'permissions'])
+        && data.keys().hasOnly([
+          'id', 'username', 'fullName', 'email', 'phone', 'phoneE164', 'role',
+          'schoolId', 'assignedClassId', 'isActive', 'lastLogin', 'mustChangePassword',
+          'language', 'signatureDataUrl', 'permissions'
+        ])
+        && isValidId(data.id)
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 160
+        && data.email is string && data.email.size() <= 160
+        && data.role in ['ADMIN_MKUU', 'MWALIMU_MKUU', 'MWALIMU_FEDHA', 'MWALIMU_DARASA']
+        && data.isActive is bool
+        && data.permissions is map
+        && isOptionalString(data, 'username', 160)
+        && isOptionalString(data, 'phone', 32)
+        && isOptionalString(data, 'phoneE164', 24)
+        && isOptionalString(data, 'schoolId', 128)
+        && isOptionalString(data, 'assignedClassId', 128)
+        && isOptionalString(data, 'lastLogin', 64)
+        && isOptionalBool(data, 'mustChangePassword')
+        && (!('language' in data) || data.language in ['SW', 'EN'])
+        && isOptionalString(data, 'signatureDataUrl', 200000);
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll(['id', 'schoolName', 'academicYear', 'currentTerm', 'isActive'])
+        && data.keys().hasOnly([
+          'id', 'schoolName', 'registrationNo', 'region', 'district', 'ward',
+          'phone', 'email', 'academicYear', 'currentTerm', 'isPrimary',
+          'isActive', 'createdAt', 'createdBy'
+        ])
+        && isValidId(data.id)
+        && data.schoolName is string && data.schoolName.size() > 0 && data.schoolName.size() <= 160
+        && data.academicYear is number && data.academicYear >= 2020 && data.academicYear <= 2100
+        && data.currentTerm in ['MUHULA_1', 'MUHULA_2']
+        && data.isActive is bool
+        && isOptionalBool(data, 'isPrimary')
+        && isOptionalString(data, 'registrationNo', 64)
+        && isOptionalString(data, 'region', 80)
+        && isOptionalString(data, 'district', 80)
+        && isOptionalString(data, 'ward', 80)
+        && isOptionalString(data, 'phone', 32)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'createdAt', 64)
+        && isOptionalString(data, 'createdBy', 128);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['schoolName', 'academicYear', 'currentTerm'])
+        && data.keys().hasOnly([
+          'schoolName', 'registrationNo', 'region', 'district', 'ward',
+          'phone', 'email', 'academicYear', 'currentTerm', 'useStreams',
+          'showContributionsTicker', 'bankName', 'bankAccountName',
+          'bankAccountNo', 'controlNumberPrefix', 'handoverSchedule',
+          'autoLogoutMinutes', 'autoGenerateMonthly', 'carryForwardArrears',
+          'acceptAdvancePayments', 'privacyOfficerName', 'lastBackupDate'
+        ])
+        && data.schoolName is string && data.schoolName.size() > 0 && data.schoolName.size() <= 160
+        && data.academicYear is number && data.academicYear >= 2020 && data.academicYear <= 2100
+        && data.currentTerm in ['MUHULA_1', 'MUHULA_2']
+        && isOptionalString(data, 'registrationNo', 64)
+        && isOptionalString(data, 'region', 80)
+        && isOptionalString(data, 'district', 80)
+        && isOptionalString(data, 'ward', 80)
+        && isOptionalString(data, 'phone', 32)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalBool(data, 'useStreams')
+        && isOptionalBool(data, 'showContributionsTicker')
+        && isOptionalString(data, 'bankName', 120)
+        && isOptionalString(data, 'bankAccountName', 160)
+        && isOptionalString(data, 'bankAccountNo', 64)
+        && isOptionalString(data, 'controlNumberPrefix', 32)
+        && (!('handoverSchedule' in data) || data.handoverSchedule in ['KILA_SIKU', 'IJUMAA_TU', 'ZOTE'])
+        && isOptionalNumber(data, 'autoLogoutMinutes')
+        && isOptionalBool(data, 'autoGenerateMonthly')
+        && isOptionalBool(data, 'carryForwardArrears')
+        && isOptionalBool(data, 'acceptAdvancePayments')
+        && isOptionalString(data, 'privacyOfficerName', 160)
+        && isOptionalString(data, 'lastBackupDate', 64);
+    }
+
+    function isValidAssets(data) {
+      return data.keys().hasOnly(['schoolStampDataUrl', 'headTeacherSignatureDataUrl', 'updatedAt'])
+        && isOptionalString(data, 'schoolStampDataUrl', 200000)
+        && isOptionalString(data, 'headTeacherSignatureDataUrl', 200000)
+        && isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidClass(data) {
+      return data.keys().hasAll(['id', 'gradeCode', 'gradeName', 'name', 'academicYear', 'orderIndex'])
+        && data.keys().hasOnly(['id', 'gradeCode', 'gradeName', 'stream', 'name', 'academicYear', 'teacherId', 'orderIndex'])
+        && isValidId(data.id)
+        && data.gradeCode is string && data.gradeCode.size() > 0 && data.gradeCode.size() <= 16
+        && data.gradeName is string && data.gradeName.size() > 0 && data.gradeName.size() <= 64
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && data.academicYear is number
+        && data.orderIndex is number
+        && (!('stream' in data) || data.stream in ['A', 'B'])
+        && isOptionalString(data, 'teacherId', 128);
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['id', 'admissionNo', 'fullName', 'gender', 'classId', 'status'])
+        && data.keys().hasOnly([
+          'id', 'admissionNo', 'fullName', 'gender', 'classId', 'parentName',
+          'parentPhone', 'status', 'admissionDate', 'previousYearArrears',
+          'advanceCredit', 'transferNote', 'isDeleted', 'deletedAt', 'deletedBy'
+        ])
+        && isValidId(data.id)
+        && data.admissionNo is string && data.admissionNo.size() <= 40
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 160
+        && data.gender in ['ME', 'KE']
+        && data.classId is string && data.classId.size() > 0 && data.classId.size() <= 128
+        && data.status in ['ANASOMA', 'AMEHAMA', 'AMEMALIZA']
+        && isOptionalString(data, 'parentName', 160)
+        && isOptionalString(data, 'parentPhone', 32)
+        && isOptionalString(data, 'admissionDate', 32)
+        && isOptionalNumber(data, 'previousYearArrears')
+        && isOptionalNumber(data, 'advanceCredit')
+        && isOptionalString(data, 'transferNote', 400)
+        && isOptionalBool(data, 'isDeleted')
+        && isOptionalString(data, 'deletedAt', 64)
+        && isOptionalString(data, 'deletedBy', 128);
+    }
+
+    function isValidContribution(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'payerType', 'requirement', 'academicYear', 'defaultAmount'])
+        && data.keys().hasOnly([
+          'id', 'name', 'category', 'payerType', 'description', 'requirement',
+          'isMonthly', 'monthLabel', 'dueDate', 'academicYear', 'allowCashCollection',
+          'isActive', 'defaultAmount', 'ratesByGrade', 'isDeleted', 'deletedAt', 'deletedBy'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 160
+        && data.category in ['MTIHANI_MWEZI', 'MTIHANI_MUHULA', 'MLINZI', 'MWALIMU_KUJITOLEA', 'USHURU_WAMUUZAJI', 'MINGINE']
+        && data.payerType in ['MWANAFUNZI', 'MUUZAJI']
+        && data.requirement in ['LAZIMA', 'HIARI']
+        && data.academicYear is number
+        && data.defaultAmount is number && data.defaultAmount >= 0
+        && isOptionalString(data, 'description', 500)
+        && isOptionalBool(data, 'isMonthly')
+        && isOptionalString(data, 'monthLabel', 16)
+        && isOptionalString(data, 'dueDate', 32)
+        && isOptionalBool(data, 'allowCashCollection')
+        && isOptionalBool(data, 'isActive')
+        && isOptionalMap(data, 'ratesByGrade')
+        && isOptionalBool(data, 'isDeleted')
+        && isOptionalString(data, 'deletedAt', 64)
+        && isOptionalString(data, 'deletedBy', 128);
+    }
+
+    function isValidWaiver(data) {
+      return data.keys().hasAll(['id', 'studentId', 'contributionId', 'type', 'amountWaived', 'status', 'requestedBy'])
+        && data.keys().hasOnly([
+          'id', 'studentId', 'contributionId', 'type', 'amountWaived', 'reason',
+          'requestedBy', 'requestedAt', 'status', 'approvedBy', 'approvedAt', 'decisionNote'
+        ])
+        && isValidId(data.id)
+        && data.studentId is string && data.studentId.size() <= 128
+        && data.contributionId is string && data.contributionId.size() <= 128
+        && data.type in ['MSAMAHA_KAMILI', 'PUNGUZO']
+        && data.amountWaived is number && data.amountWaived >= 0
+        && data.status in ['INASUBIRI', 'IMEIDHINISHWA', 'IMEKATALIWA']
+        && data.requestedBy is string && data.requestedBy.size() <= 128
+        && isOptionalString(data, 'reason', 400)
+        && isOptionalString(data, 'requestedAt', 64)
+        && isOptionalString(data, 'approvedBy', 128)
+        && isOptionalString(data, 'approvedAt', 64)
+        && isOptionalString(data, 'decisionNote', 400);
+    }
+
+    function isValidVendor(data) {
+      return data.keys().hasAll(['id', 'vendorNo', 'fullName', 'monthlyLevy', 'status'])
+        && data.keys().hasOnly([
+          'id', 'vendorNo', 'fullName', 'businessType', 'stallLocation', 'phone',
+          'monthlyLevy', 'startDate', 'status', 'isDeleted', 'deletedAt', 'deletedBy'
+        ])
+        && isValidId(data.id)
+        && data.vendorNo is string && data.vendorNo.size() <= 40
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 160
+        && data.monthlyLevy is number && data.monthlyLevy >= 0
+        && data.status in ['ANAFANYA_BIASHARA', 'AMESIMAMISHA']
+        && isOptionalString(data, 'businessType', 120)
+        && isOptionalString(data, 'stallLocation', 120)
+        && isOptionalString(data, 'phone', 32)
+        && isOptionalString(data, 'startDate', 32)
+        && isOptionalBool(data, 'isDeleted')
+        && isOptionalString(data, 'deletedAt', 64)
+        && isOptionalString(data, 'deletedBy', 128);
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'receiptNo', 'payerType', 'payerName', 'contributionId',
+          'amountPaid', 'paymentDate', 'method', 'status', 'recordedBy', 'recordedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'receiptNo', 'payerType', 'studentId', 'vendorId', 'payerName',
+          'classId', 'contributionId', 'periodLabel', 'amountRequired', 'amountPaid',
+          'balanceAfter', 'paymentDate', 'method', 'referenceNo', 'notes', 'status',
+          'recordedBy', 'recordedAt', 'verifiedBy', 'verifiedAt', 'rejectionReason',
+          'handoverId', 'isAdvance', 'reversalRequest', 'isDeleted', 'deletedAt', 'deletedBy'
+        ])
+        && isValidId(data.id)
+        && data.receiptNo is string && data.receiptNo.size() > 0 && data.receiptNo.size() <= 64
+        && data.payerType in ['MWANAFUNZI', 'MUUZAJI']
+        && data.payerName is string && data.payerName.size() > 0 && data.payerName.size() <= 160
+        && data.contributionId is string && data.contributionId.size() <= 128
+        && data.amountPaid is number && data.amountPaid >= 0
+        && data.paymentDate is string && data.paymentDate.size() <= 32
+        && data.method in ['TASLIMU', 'BENKI', 'NAMBA_YA_MALIPO']
+        && data.status in ['INASUBIRI', 'IMETHIBITISHWA', 'IMEKATALIWA', 'IMEBATILISHWA']
+        && data.recordedBy is string && data.recordedBy.size() <= 128
+        && data.recordedAt is string && data.recordedAt.size() <= 64
+        && isOptionalString(data, 'studentId', 128)
+        && isOptionalString(data, 'vendorId', 128)
+        && isOptionalString(data, 'classId', 128)
+        && isOptionalString(data, 'periodLabel', 64)
+        && isOptionalNumber(data, 'amountRequired')
+        && isOptionalNumber(data, 'balanceAfter')
+        && isOptionalString(data, 'referenceNo', 80)
+        && isOptionalString(data, 'notes', 500)
+        && isOptionalString(data, 'verifiedBy', 128)
+        && isOptionalString(data, 'verifiedAt', 64)
+        && isOptionalString(data, 'rejectionReason', 400)
+        && isOptionalString(data, 'handoverId', 128)
+        && isOptionalBool(data, 'isAdvance')
+        && isOptionalMap(data, 'reversalRequest')
+        && isOptionalBool(data, 'isDeleted')
+        && isOptionalString(data, 'deletedAt', 64)
+        && isOptionalString(data, 'deletedBy', 128);
+    }
+
+    function isValidHandover(data) {
+      return data.keys().hasAll([
+          'id', 'handoverNo', 'teacherId', 'classId', 'expectedAmount', 'status', 'submittedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'handoverNo', 'teacherId', 'classId', 'periodType', 'handoverDate',
+          'paymentIds', 'expectedAmount', 'receivedAmount', 'variance', 'status',
+          'notes', 'submittedAt', 'verifiedBy', 'verifiedAt', 'verificationNote'
+        ])
+        && isValidId(data.id)
+        && data.handoverNo is string && data.handoverNo.size() <= 64
+        && data.teacherId is string && data.teacherId.size() <= 128
+        && data.classId is string && data.classId.size() <= 128
+        && data.expectedAmount is number && data.expectedAmount >= 0
+        && data.status in ['INASUBIRI', 'IMETHIBITISHWA', 'INA_TOFAUTI']
+        && data.submittedAt is string && data.submittedAt.size() <= 64
+        && (!('periodType' in data) || data.periodType in ['KILA_SIKU', 'IJUMAA'])
+        && isOptionalString(data, 'handoverDate', 32)
+        && (!('paymentIds' in data) || (data.paymentIds is list && data.paymentIds.size() <= 200))
+        && isOptionalNumber(data, 'receivedAmount')
+        && isOptionalNumber(data, 'variance')
+        && isOptionalString(data, 'notes', 500)
+        && isOptionalString(data, 'verifiedBy', 128)
+        && isOptionalString(data, 'verifiedAt', 64)
+        && isOptionalString(data, 'verificationNote', 500);
+    }
+
+    function isValidBankDeposit(data) {
+      return data.keys().hasAll(['id', 'depositNo', 'bankName', 'amount', 'depositDate', 'recordedBy', 'recordedAt'])
+        && data.keys().hasOnly([
+          'id', 'depositNo', 'bankName', 'accountNo', 'amount',
+          'depositDate', 'slipReference', 'sourceNote', 'recordedBy', 'recordedAt'
+        ])
+        && isValidId(data.id)
+        && data.depositNo is string && data.depositNo.size() <= 64
+        && data.bankName is string && data.bankName.size() <= 120
+        && data.amount is number && data.amount >= 0
+        && data.depositDate is string && data.depositDate.size() <= 32
+        && data.recordedBy is string && data.recordedBy.size() <= 128
+        && data.recordedAt is string && data.recordedAt.size() <= 64
+        && isOptionalString(data, 'accountNo', 64)
+        && isOptionalString(data, 'slipReference', 80)
+        && isOptionalString(data, 'sourceNote', 400);
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'id', 'voucherNo', 'category', 'payeeName', 'amount',
+          'expenseDate', 'status', 'recordedBy', 'recordedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'voucherNo', 'category', 'description', 'payeeName', 'amount',
+          'expenseDate', 'receiptRef', 'paymentMethod', 'status', 'recordedBy',
+          'recordedAt', 'approvedBy', 'approvedAt', 'rejectionReason',
+          'reversalRequest', 'isDeleted', 'deletedAt', 'deletedBy'
+        ])
+        && isValidId(data.id)
+        && data.voucherNo is string && data.voucherNo.size() <= 64
+        && data.category in ['MITIHANI', 'POSHO_MLINZI', 'POSHO_MWALIMU', 'VIFAA_VYA_SHULE', 'MAWASILIANO_NA_UMEME', 'MATENGENEZO', 'MENGINEYO']
+        && data.payeeName is string && data.payeeName.size() > 0 && data.payeeName.size() <= 160
+        && data.amount is number && data.amount >= 0
+        && data.expenseDate is string && data.expenseDate.size() <= 32
+        && data.status in ['INASUBIRI', 'IMEIDHINISHWA', 'IMEKATALIWA', 'IMEBATILISHWA']
+        && data.recordedBy is string && data.recordedBy.size() <= 128
+        && data.recordedAt is string && data.recordedAt.size() <= 64
+        && isOptionalString(data, 'description', 500)
+        && isOptionalString(data, 'receiptRef', 80)
+        && (!('paymentMethod' in data) || data.paymentMethod in ['TASLIMU', 'BENKI', 'NAMBA_YA_MALIPO'])
+        && isOptionalString(data, 'approvedBy', 128)
+        && isOptionalString(data, 'approvedAt', 64)
+        && isOptionalString(data, 'rejectionReason', 400)
+        && isOptionalMap(data, 'reversalRequest')
+        && isOptionalBool(data, 'isDeleted')
+        && isOptionalString(data, 'deletedAt', 64)
+        && isOptionalString(data, 'deletedBy', 128);
+    }
+
+    function isValidDeleteRequest(data) {
+      return data.keys().hasAll(['id', 'entityType', 'entityId', 'mode', 'reason', 'requestedBy', 'status'])
+        && data.keys().hasOnly([
+          'id', 'entityType', 'entityId', 'entityLabel', 'mode', 'reason',
+          'requestedBy', 'requestedAt', 'status', 'decidedBy', 'decidedAt', 'decisionNote'
+        ])
+        && isValidId(data.id)
+        && data.entityType in ['PAYMENT', 'EXPENSE', 'STUDENT', 'CONTRIBUTION', 'VENDOR']
+        && data.entityId is string && data.entityId.size() <= 128
+        && data.mode in ['TEMPORARY', 'PERMANENT']
+        && data.reason is string && data.reason.size() > 0 && data.reason.size() <= 400
+        && data.requestedBy is string && data.requestedBy.size() <= 128
+        && data.status in ['INASUBIRI', 'IMEIDHINISHWA', 'IMEKATALIWA']
+        && isOptionalString(data, 'entityLabel', 200)
+        && isOptionalString(data, 'requestedAt', 64)
+        && isOptionalString(data, 'decidedBy', 128)
+        && isOptionalString(data, 'decidedAt', 64)
+        && isOptionalString(data, 'decisionNote', 400);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'userId', 'userName', 'userRole', 'action', 'module'])
+        && data.keys().hasOnly(['id', 'timestamp', 'userId', 'userName', 'userRole', 'action', 'module', 'details'])
+        && isValidId(data.id)
+        && data.timestamp is string && data.timestamp.size() <= 64
+        && data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 160
+        && data.userRole in ['ADMIN_MKUU', 'MWALIMU_MKUU', 'MWALIMU_FEDHA', 'MWALIMU_DARASA']
+        && data.action is string && data.action.size() <= 160
+        && data.module is string && data.module.size() <= 80
+        && isOptionalString(data, 'details', 600);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'title', 'reportType', 'academicYear', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'title', 'reportType', 'academicYear', 'totalCollected',
+          'totalExpected', 'createdBy', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() <= 200
+        && data.reportType is string && data.reportType.size() <= 64
+        && data.academicYear is number
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && isOptionalNumber(data, 'totalCollected')
+        && isOptionalNumber(data, 'totalExpected');
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    // USERS — PII protected; NO passwords/passwordHash stored in Firestore
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (
+        request.auth.uid == userId
+        || isLeadershipOrFinance()
+      );
+      allow list: if isSignedIn() && (
+        isLeadershipOrFinance()
+        || existing().id == request.auth.uid
+        || (request.auth.token.phone_number != null && existing().phoneE164 == request.auth.token.phone_number)
+      );
+      allow create: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && (
+        (isBootstrapAdmin() && userId == request.auth.uid && incoming().role == 'ADMIN_MKUU')
+        || isAdmin()
+        || (isHeadTeacher() && incoming().role == 'MWALIMU_DARASA')
+      );
+      allow update: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && (
+        isAdmin()
+        || (
+          request.auth.uid == userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['lastLogin', 'language', 'signatureDataUrl', 'mustChangePassword'])
+        )
+        || (
+          isHeadTeacher()
+          && existing().role == 'MWALIMU_DARASA'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['assignedClassId', 'isActive', 'signatureDataUrl', 'fullName', 'phone', 'phoneE164'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // SETTINGS — main school config & separated assets (stamp/signature)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveUser();
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && isSignedIn() && (
+        (settingId == 'main' && isValidSettings(incoming()) && isAdmin())
+        || (settingId == 'assets' && isValidAssets(incoming()) && (isAdmin() || isHeadTeacher()))
+      );
+      allow delete: if false;
+    }
+
+    // META (Bootstrap sentinel)
+    match /meta/{metaId} {
+      allow get: if isValidId(metaId) && isActiveUser();
+      allow create, update: if isValidId(metaId) && isAdmin()
+        && incoming().keys().hasAll(['initialized'])
+        && incoming().keys().hasOnly(['initialized', 'initializedAt', 'initializedBy'])
+        && incoming().initialized is bool
+        && isOptionalString(incoming(), 'initializedAt', 64)
+        && isOptionalString(incoming(), 'initializedBy', 128);
+      allow delete: if false;
+    }
+
+    // CLASSES — Readable by all active school staff; managed by Admin Mkuu
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isActiveUser();
+      allow list: if isActiveUser() && existing().academicYear is number;
+      allow create, update: if isValidId(classId) && isAdmin() && isValidClass(incoming());
+      allow delete: if isValidId(classId) && isAdmin();
+    }
+
+    // CONTRIBUTIONS — Readable by all active school staff; managed by Admin Mkuu, Head Teacher & Finance Teacher
+    match /contributions/{contributionId} {
+      allow get: if isValidId(contributionId) && isActiveUser();
+      allow list: if isActiveUser() && existing().academicYear is number;
+      allow create, update: if isValidId(contributionId) && isValidContribution(incoming()) && (
+        isAdmin() || isHeadTeacher() || isFinanceTeacher()
+      );
+      allow delete: if isValidId(contributionId) && isAdmin();
+    }
+
+    // STUDENTS — Class teacher accesses ONLY their own assigned class
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isLeadershipOrFinance()
+        || (isClassTeacher() && existing().classId == userClassId())
+      );
+      allow list: if isLeadershipOrFinance()
+        || (isClassTeacher() && existing().classId == userClassId());
+      allow create: if isValidId(studentId) && isValidStudent(incoming()) && (
+        isAdmin()
+        || (isClassTeacher() && incoming().classId == userClassId())
+      );
+      allow update: if isValidId(studentId) && isValidStudent(incoming()) && (
+        isAdmin()
+        || (isLeadershipOrFinance() && incoming().diff(existing()).affectedKeys().hasOnly(['advanceCredit']))
+        || (isClassTeacher() && existing().classId == userClassId() && incoming().classId == userClassId())
+      );
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    // WAIVERS
+    match /waivers/{waiverId} {
+      allow get: if isValidId(waiverId) && (
+        isLeadershipOrFinance()
+        || (isClassTeacher() && existing().requestedBy == request.auth.uid)
+      );
+      allow list: if isLeadershipOrFinance()
+        || (isClassTeacher() && existing().requestedBy == request.auth.uid);
+      allow create: if isValidId(waiverId) && isActiveUser() && isValidWaiver(incoming())
+        && incoming().requestedBy == request.auth.uid
+        && incoming().status == 'INASUBIRI';
+      allow update: if isValidId(waiverId) && isValidWaiver(incoming()) && (
+        isAdmin()
+        || (
+          isHeadTeacher()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedAt', 'decisionNote'])
+        )
+      );
+      allow delete: if isValidId(waiverId) && isAdmin();
+    }
+
+    // VENDORS
+    match /vendors/{vendorId} {
+      allow get: if isValidId(vendorId) && isLeadershipOrFinance();
+      allow list: if isLeadershipOrFinance() && existing().status is string;
+      allow create, update: if isValidId(vendorId) && isValidVendor(incoming()) && (
+        isAdmin() || isFinanceTeacher()
+      );
+      allow delete: if isValidId(vendorId) && isAdmin();
+    }
+
+    // PAYMENTS & RECEIPTS — NEVER DELETABLE! Corrections via reversalRequest / IMEBATILISHWA
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        isLeadershipOrFinance()
+        || (isClassTeacher() && existing().classId == userClassId())
+      );
+      allow list: if isLeadershipOrFinance()
+        || (isClassTeacher() && existing().classId == userClassId());
+      allow create: if isValidId(paymentId) && isValidPayment(incoming())
+        && incoming().recordedBy == request.auth.uid
+        && incoming().status == 'INASUBIRI'
+        && (
+          isAdmin()
+          || isHeadTeacher()
+          || isFinanceTeacher()
+          || (isClassTeacher() && incoming().classId == userClassId() && incoming().payerType == 'MWANAFUNZI')
+        );
+      allow update: if isValidId(paymentId) && isValidPayment(incoming()) && (
+        isAdmin()
+        || (
+          isFinanceTeacher()
+          && incoming().recordedBy == existing().recordedBy
+          && incoming().receiptNo == existing().receiptNo
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'verifiedBy', 'verifiedAt', 'rejectionReason',
+            'handoverId', 'reversalRequest', 'notes'
+          ])
+        )
+        || (
+          isHeadTeacher()
+          && incoming().recordedBy == existing().recordedBy
+          && incoming().receiptNo == existing().receiptNo
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reversalRequest'])
+        )
+        || (
+          isClassTeacher()
+          && existing().classId == userClassId()
+          && incoming().recordedBy == existing().recordedBy
+          && incoming().receiptNo == existing().receiptNo
+          && incoming().diff(existing()).affectedKeys().hasOnly(['handoverId', 'reversalRequest'])
+        )
+      );
+      // IMMUTABLE: Payments and receipts can NEVER be deleted by anyone
+      allow delete: if false;
+    }
+
+    // HANDOVERS
+    match /handovers/{handoverId} {
+      allow get: if isValidId(handoverId) && (
+        isLeadershipOrFinance()
+        || (isClassTeacher() && existing().classId == userClassId())
+      );
+      allow list: if isLeadershipOrFinance()
+        || (isClassTeacher() && existing().classId == userClassId());
+      allow create: if isValidId(handoverId) && isValidHandover(incoming())
+        && incoming().teacherId == request.auth.uid
+        && incoming().status == 'INASUBIRI'
+        && (
+          isAdmin()
+          || (isClassTeacher() && incoming().classId == userClassId())
+        );
+      allow update: if isValidId(handoverId) && isValidHandover(incoming()) && (
+        isAdmin()
+        || (
+          isFinanceTeacher()
+          && incoming().teacherId == existing().teacherId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'receivedAmount', 'variance', 'status', 'verifiedBy', 'verifiedAt', 'verificationNote'
+          ])
+        )
+      );
+      allow delete: if isValidId(handoverId) && isAdmin();
+    }
+
+    // BANK DEPOSITS
+    match /bankDeposits/{depositId} {
+      allow get: if isValidId(depositId) && isLeadershipOrFinance();
+      allow list: if isLeadershipOrFinance() && existing().amount is number;
+      allow create: if isValidId(depositId) && isValidBankDeposit(incoming())
+        && incoming().recordedBy == request.auth.uid
+        && (isAdmin() || isFinanceTeacher());
+      allow update: if isValidId(depositId) && isAdmin() && isValidBankDeposit(incoming());
+      allow delete: if isValidId(depositId) && isAdmin();
+    }
+
+    // EXPENSES
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isLeadershipOrFinance();
+      allow list: if isLeadershipOrFinance() && existing().status is string;
+      allow create: if isValidId(expenseId) && isValidExpense(incoming())
+        && incoming().recordedBy == request.auth.uid
+        && incoming().status == 'INASUBIRI'
+        && (isAdmin() || isFinanceTeacher());
+      allow update: if isValidId(expenseId) && isValidExpense(incoming()) && (
+        isAdmin()
+        || (
+          isHeadTeacher()
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'approvedBy', 'approvedAt', 'rejectionReason', 'reversalRequest'
+          ])
+        )
+        || (
+          isFinanceTeacher()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reversalRequest'])
+        )
+      );
+      allow delete: if isValidId(expenseId) && isAdmin();
+    }
+
+    // DELETE REQUESTS
+    match /deleteRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || isHeadTeacher() || (isActiveUser() && existing().requestedBy == request.auth.uid)
+      );
+      allow list: if isAdmin() || isHeadTeacher()
+        || (isActiveUser() && existing().requestedBy == request.auth.uid);
+      allow create: if isValidId(requestId) && isActiveUser() && isValidDeleteRequest(incoming())
+        && incoming().requestedBy == request.auth.uid
+        && incoming().status == 'INASUBIRI';
+      allow update: if isValidId(requestId) && isAdmin() && isValidDeleteRequest(incoming());
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // AUDIT LOGS — Append-only (cannot be updated or deleted)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        isLeadershipOrFinance() || (isActiveUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isLeadershipOrFinance()
+        || (isActiveUser() && existing().userId == request.auth.uid);
+      allow create: if isValidId(logId) && isActiveUser() && isValidAuditLog(incoming())
+        && incoming().userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // REPORTS
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isLeadershipOrFinance();
+      allow list: if isLeadershipOrFinance() && existing().academicYear is number;
+      allow create: if isValidId(reportId) && isLeadershipOrFinance() && isValidReport(incoming())
+        && incoming().createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // =========================================================================
+    // MULTI-SCHOOL REGISTRY & ISOLATED SUBCOLLECTIONS
+    // Admin Mkuu can see, enter, create, and manage ALL schools and staff.
+    // Non-admins can access ONLY their own assigned schoolId.
+    // =========================================================================
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && inSchool(schoolId);
+      allow list: if isAdmin() || (isActiveUser() && existing().id == userSchoolId());
+      allow create: if isValidId(schoolId) && isAdmin() && isValidSchool(incoming());
+      allow update: if isValidId(schoolId) && isValidSchool(incoming()) && (
+        isAdmin() || (isHeadTeacher() && userSchoolId() == schoolId)
+      );
+      allow delete: if false;
+
+      match /settings/{docId} {
+        allow read: if inSchool(schoolId);
+        allow create, update: if inSchool(schoolId) && (
+          isAdmin() || isHeadTeacher()
+        ) && (
+          (docId == 'main' && isValidSettings(incoming()))
+          || (docId == 'assets' && isValidAssets(incoming()))
+        );
+        allow delete: if false;
+      }
+
+      match /classes/{classId} {
+        allow read: if inSchool(schoolId);
+        allow create, update: if isValidId(classId) && isValidClass(incoming()) && inSchool(schoolId) && (
+          isAdmin() || isHeadTeacher()
+        );
+        allow delete: if isValidId(classId) && isAdmin();
+      }
+
+      match /contributions/{contributionId} {
+        allow read: if inSchool(schoolId);
+        allow create, update: if isValidId(contributionId) && isValidContribution(incoming()) && inSchool(schoolId) && (
+          isAdmin() || isHeadTeacher() || isFinanceTeacher()
+        );
+        allow delete: if isValidId(contributionId) && isAdmin();
+      }
+
+      match /students/{studentId} {
+        allow get: if isValidId(studentId) && inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().classId == userClassId())
+        );
+        allow list: if inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().classId == userClassId())
+        );
+        allow create: if isValidId(studentId) && isValidStudent(incoming()) && inSchool(schoolId) && (
+          isAdmin()
+          || (isClassTeacher() && incoming().classId == userClassId())
+        );
+        allow update: if isValidId(studentId) && isValidStudent(incoming()) && inSchool(schoolId) && (
+          isAdmin()
+          || (isLeadershipOrFinance() && incoming().diff(existing()).affectedKeys().hasOnly(['advanceCredit']))
+          || (isClassTeacher() && existing().classId == userClassId() && incoming().classId == userClassId())
+        );
+        allow delete: if isValidId(studentId) && isAdmin();
+      }
+
+      match /waivers/{waiverId} {
+        allow get: if isValidId(waiverId) && inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().requestedBy == request.auth.uid)
+        );
+        allow list: if inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().requestedBy == request.auth.uid)
+        );
+        allow create: if isValidId(waiverId) && inSchool(schoolId) && isValidWaiver(incoming())
+          && incoming().requestedBy == request.auth.uid
+          && incoming().status == 'INASUBIRI';
+        allow update: if isValidId(waiverId) && isValidWaiver(incoming()) && inSchool(schoolId) && (
+          isAdmin()
+          || (
+            isHeadTeacher()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'approvedAt', 'decisionNote'])
+          )
+        );
+        allow delete: if isValidId(waiverId) && isAdmin();
+      }
+
+      match /vendors/{vendorId} {
+        allow get: if isValidId(vendorId) && inSchool(schoolId) && isLeadershipOrFinance();
+        allow list: if inSchool(schoolId) && isLeadershipOrFinance() && existing().status is string;
+        allow create, update: if isValidId(vendorId) && isValidVendor(incoming()) && inSchool(schoolId) && (
+          isAdmin() || isFinanceTeacher()
+        );
+        allow delete: if isValidId(vendorId) && isAdmin();
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isValidId(paymentId) && inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().classId == userClassId())
+        );
+        allow list: if inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().classId == userClassId())
+        );
+        allow create: if isValidId(paymentId) && isValidPayment(incoming()) && inSchool(schoolId)
+          && incoming().recordedBy == request.auth.uid
+          && incoming().status == 'INASUBIRI'
+          && (
+            isAdmin()
+            || isHeadTeacher()
+            || isFinanceTeacher()
+            || (isClassTeacher() && incoming().classId == userClassId() && incoming().payerType == 'MWANAFUNZI')
+          );
+        allow update: if isValidId(paymentId) && isValidPayment(incoming()) && inSchool(schoolId) && (
+          isAdmin()
+          || (
+            isFinanceTeacher()
+            && incoming().recordedBy == existing().recordedBy
+            && incoming().receiptNo == existing().receiptNo
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'verifiedBy', 'verifiedAt', 'rejectionReason',
+              'handoverId', 'reversalRequest', 'notes'
+            ])
+          )
+          || (
+            isHeadTeacher()
+            && incoming().recordedBy == existing().recordedBy
+            && incoming().receiptNo == existing().receiptNo
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reversalRequest'])
+          )
+          || (
+            isClassTeacher()
+            && existing().classId == userClassId()
+            && incoming().recordedBy == existing().recordedBy
+            && incoming().receiptNo == existing().receiptNo
+            && incoming().diff(existing()).affectedKeys().hasOnly(['handoverId', 'reversalRequest'])
+          )
+        );
+        allow delete: if false;
+      }
+
+      match /handovers/{handoverId} {
+        allow get: if isValidId(handoverId) && inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().classId == userClassId())
+        );
+        allow list: if inSchool(schoolId) && (
+          isLeadershipOrFinance()
+          || (isClassTeacher() && existing().classId == userClassId())
+        );
+        allow create: if isValidId(handoverId) && isValidHandover(incoming()) && inSchool(schoolId)
+          && incoming().teacherId == request.auth.uid
+          && incoming().status == 'INASUBIRI'
+          && (
+            isAdmin()
+            || (isClassTeacher() && incoming().classId == userClassId())
+          );
+        allow update: if isValidId(handoverId) && isValidHandover(incoming()) && inSchool(schoolId) && (
+          isAdmin()
+          || (
+            isFinanceTeacher()
+            && incoming().teacherId == existing().teacherId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'receivedAmount', 'variance', 'status', 'verifiedBy', 'verifiedAt', 'verificationNote'
+            ])
+          )
+        );
+        allow delete: if isValidId(handoverId) && isAdmin();
+      }
+
+      match /bankDeposits/{depositId} {
+        allow get: if isValidId(depositId) && inSchool(schoolId) && isLeadershipOrFinance();
+        allow list: if inSchool(schoolId) && isLeadershipOrFinance() && existing().amount is number;
+        allow create: if isValidId(depositId) && isValidBankDeposit(incoming()) && inSchool(schoolId)
+          && incoming().recordedBy == request.auth.uid
+          && (isAdmin() || isFinanceTeacher());
+        allow update: if isValidId(depositId) && isAdmin() && isValidBankDeposit(incoming());
+        allow delete: if isValidId(depositId) && isAdmin();
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidId(expenseId) && inSchool(schoolId) && isLeadershipOrFinance();
+        allow list: if inSchool(schoolId) && isLeadershipOrFinance() && existing().status is string;
+        allow create: if isValidId(expenseId) && isValidExpense(incoming()) && inSchool(schoolId)
+          && incoming().recordedBy == request.auth.uid
+          && incoming().status == 'INASUBIRI'
+          && (isAdmin() || isFinanceTeacher());
+        allow update: if isValidId(expenseId) && isValidExpense(incoming()) && inSchool(schoolId) && (
+          isAdmin()
+          || (
+            isHeadTeacher()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'approvedBy', 'approvedAt', 'rejectionReason', 'reversalRequest'
+            ])
+          )
+          || (
+            isFinanceTeacher()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reversalRequest'])
+          )
+        );
+        allow delete: if isValidId(expenseId) && isAdmin();
+      }
+
+      match /deleteRequests/{requestId} {
+        allow get: if isValidId(requestId) && inSchool(schoolId) && (
+          isAdmin() || isHeadTeacher() || (isActiveUser() && existing().requestedBy == request.auth.uid)
+        );
+        allow list: if inSchool(schoolId) && (
+          isAdmin() || isHeadTeacher() || (isActiveUser() && existing().requestedBy == request.auth.uid)
+        );
+        allow create: if isValidId(requestId) && inSchool(schoolId) && isValidDeleteRequest(incoming())
+          && incoming().requestedBy == request.auth.uid
+          && incoming().status == 'INASUBIRI';
+        allow update: if isValidId(requestId) && isAdmin() && isValidDeleteRequest(incoming());
+        allow delete: if isValidId(requestId) && isAdmin();
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(logId) && inSchool(schoolId) && (
+          isLeadershipOrFinance() || (isActiveUser() && existing().userId == request.auth.uid)
+        );
+        allow list: if inSchool(schoolId) && (
+          isLeadershipOrFinance() || (isActiveUser() && existing().userId == request.auth.uid)
+        );
+        allow create: if isValidId(logId) && inSchool(schoolId) && isValidAuditLog(incoming())
+          && incoming().userId == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      match /reports/{reportId} {
+        allow get: if isValidId(reportId) && inSchool(schoolId) && isLeadershipOrFinance();
+        allow list: if inSchool(schoolId) && isLeadershipOrFinance() && existing().academicYear is number;
+        allow create: if isValidId(reportId) && inSchool(schoolId) && isLeadershipOrFinance() && isValidReport(incoming())
+          && incoming().createdBy == request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(reportId) && isAdmin();
+      }
+    }
+  }
+}

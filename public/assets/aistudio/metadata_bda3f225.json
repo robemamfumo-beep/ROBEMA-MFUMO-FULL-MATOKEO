@@ -1,0 +1,6 @@
+{
+  "name": "Mfumo wa Michango ya Shule",
+  "description": "Mfumo wa kisasa wa kusimamia michango, makusanyo, makabidhiano, matumizi na ripoti za shule ya msingi (Awamu ya Kwanza - Data ya Majaribio).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "Mipangilio ya jumla ya shule, benki, mwaka wa masomo na saini/muhuri.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "registrationNo": { "type": "string", "maxLength": 64 },
+        "region": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "ward": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "academicYear": { "type": "number" },
+        "currentTerm": { "type": "string", "enum": ["MUHULA_1", "MUHULA_2"] },
+        "useStreams": { "type": "boolean" },
+        "showContributionsTicker": { "type": "boolean" },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "bankAccountName": { "type": "string", "maxLength": 160 },
+        "bankAccountNo": { "type": "string", "maxLength": 64 },
+        "controlNumberPrefix": { "type": "string", "maxLength": 32 },
+        "handoverSchedule": { "type": "string", "enum": ["KILA_SIKU", "IJUMAA_TU", "ZOTE"] },
+        "autoLogoutMinutes": { "type": "number" },
+        "autoGenerateMonthly": { "type": "boolean" },
+        "carryForwardArrears": { "type": "boolean" },
+        "acceptAdvancePayments": { "type": "boolean" },
+        "privacyOfficerName": { "type": "string", "maxLength": 160 },
+        "lastBackupDate": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["schoolName", "academicYear", "currentTerm"]
+    },
+    "SchoolAssets": {
+      "title": "SchoolAssets",
+      "description": "Muhuri wa shule na saini ya Mwalimu Mkuu zilizotenganishwa na mipangilio mikuu.",
+      "type": "object",
+      "properties": {
+        "schoolStampDataUrl": { "type": "string", "maxLength": 200000 },
+        "headTeacherSignatureDataUrl": { "type": "string", "maxLength": 200000 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Profaili ya mtumiaji wa mfumo bila nenosiri (nenosiri husimamiwa na Firebase Authentication pekee).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 160 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["ADMIN_MKUU", "MWALIMU_MKUU", "MWALIMU_FEDHA", "MWALIMU_DARASA"] },
+        "assignedClassId": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "lastLogin": { "type": "string", "maxLength": 64 },
+        "mustChangePassword": { "type": "boolean" },
+        "language": { "type": "string", "enum": ["SW", "EN"] },
+        "signatureDataUrl": { "type": "string", "maxLength": 200000 },
+        "permissions": { "type": "object" }
+      },
+      "required": ["id", "fullName", "email", "role", "isActive", "permissions"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Darasa la shule (AWALI hadi DARASA LA SABA).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gradeCode": { "type": "string", "maxLength": 16 },
+        "gradeName": { "type": "string", "maxLength": 64 },
+        "stream": { "type": "string", "enum": ["A", "B"] },
+        "name": { "type": "string", "maxLength": 80 },
+        "academicYear": { "type": "number" },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "orderIndex": { "type": "number" }
+      },
+      "required": ["id", "gradeCode", "gradeName", "name", "academicYear", "orderIndex"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Taarifa za mwanafunzi na mzazi/mlezi wake.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "admissionNo": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "gender": { "type": "string", "enum": ["ME", "KE"] },
+        "classId": { "type": "string", "maxLength": 128 },
+        "parentName": { "type": "string", "maxLength": 160 },
+        "parentPhone": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["ANASOMA", "AMEHAMA", "AMEMALIZA"] },
+        "admissionDate": { "type": "string", "maxLength": 32 },
+        "previousYearArrears": { "type": "number" },
+        "advanceCredit": { "type": "number" },
+        "transferNote": { "type": "string", "maxLength": 400 },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "admissionNo", "fullName", "gender", "classId", "status"]
+    },
+    "Contribution": {
+      "title": "Contribution",
+      "description": "Aina ya mchango na viwango vyake kwa kila darasa.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["MTIHANI_MWEZI", "MTIHANI_MUHULA", "MLINZI", "MWALIMU_KUJITOLEA", "USHURU_WAMUUZAJI", "MINGINE"] },
+        "payerType": { "type": "string", "enum": ["MWANAFUNZI", "MUUZAJI"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "requirement": { "type": "string", "enum": ["LAZIMA", "HIARI"] },
+        "isMonthly": { "type": "boolean" },
+        "monthLabel": { "type": "string", "maxLength": 16 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "academicYear": { "type": "number" },
+        "allowCashCollection": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "defaultAmount": { "type": "number" },
+        "ratesByGrade": { "type": "object" },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "category", "payerType", "requirement", "academicYear", "defaultAmount"]
+    },
+    "StudentWaiver": {
+      "title": "StudentWaiver",
+      "description": "Maombi na idhini za misamaha/punguzo kwa wanafunzi.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "contributionId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["MSAMAHA_KAMILI", "PUNGUZO"] },
+        "amountWaived": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "requestedBy": { "type": "string", "maxLength": 128 },
+        "requestedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["INASUBIRI", "IMEIDHINISHWA", "IMEKATALIWA"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "maxLength": 64 },
+        "decisionNote": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "studentId", "contributionId", "type", "amountWaived", "status", "requestedBy"]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "Wauzaji wa vibanda shuleni na ushuru wao wa mwezi.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorNo": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "businessType": { "type": "string", "maxLength": 120 },
+        "stallLocation": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "monthlyLevy": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["ANAFANYA_BIASHARA", "AMESIMAMISHA"] },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "vendorNo", "fullName", "monthlyLevy", "status"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Rekodi ya malipo na risiti; haifutwi bali hubatilishwa kwa kumbukumbu.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNo": { "type": "string", "maxLength": 64 },
+        "payerType": { "type": "string", "enum": ["MWANAFUNZI", "MUUZAJI"] },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "vendorId": { "type": "string", "maxLength": 128 },
+        "payerName": { "type": "string", "maxLength": 160 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "contributionId": { "type": "string", "maxLength": 128 },
+        "periodLabel": { "type": "string", "maxLength": 64 },
+        "amountRequired": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "method": { "type": "string", "enum": ["TASLIMU", "BENKI", "NAMBA_YA_MALIPO"] },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["INASUBIRI", "IMETHIBITISHWA", "IMEKATALIWA", "IMEBATILISHWA"] },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "recordedAt": { "type": "string", "maxLength": 64 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "verifiedAt": { "type": "string", "maxLength": 64 },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "handoverId": { "type": "string", "maxLength": 128 },
+        "isAdvance": { "type": "boolean" },
+        "reversalRequest": { "type": "object" },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "receiptNo", "payerType", "payerName", "contributionId", "amountPaid", "paymentDate", "method", "status", "recordedBy", "recordedAt"]
+    },
+    "HandoverRecord": {
+      "title": "HandoverRecord",
+      "description": "Makabidhiano ya fedha taslimu kutoka kwa mwalimu wa darasa kwenda kwa mwalimu wa fedha.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handoverNo": { "type": "string", "maxLength": 64 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "periodType": { "type": "string", "enum": ["KILA_SIKU", "IJUMAA"] },
+        "handoverDate": { "type": "string", "maxLength": 32 },
+        "paymentIds": { "type": "array" },
+        "expectedAmount": { "type": "number" },
+        "receivedAmount": { "type": "number" },
+        "variance": { "type": "number" },
+        "status": { "type": "string", "enum": ["INASUBIRI", "IMETHIBITISHWA", "INA_TOFAUTI"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "verifiedAt": { "type": "string", "maxLength": 64 },
+        "verificationNote": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "handoverNo", "teacherId", "classId", "expectedAmount", "status", "submittedAt"]
+    },
+    "BankDeposit": {
+      "title": "BankDeposit",
+      "description": "Stakabadhi za kuweka fedha benki.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "depositNo": { "type": "string", "maxLength": 64 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "accountNo": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "number" },
+        "depositDate": { "type": "string", "maxLength": 32 },
+        "slipReference": { "type": "string", "maxLength": 80 },
+        "sourceNote": { "type": "string", "maxLength": 400 },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "recordedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "depositNo", "bankName", "amount", "depositDate", "recordedBy", "recordedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Matumizi ya shule na hati za malipo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voucherNo": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["MITIHANI", "POSHO_MLINZI", "POSHO_MWALIMU", "VIFAA_VYA_SHULE", "MAWASILIANO_NA_UMEME", "MATENGENEZO", "MENGINEYO"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "payeeName": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "maxLength": 32 },
+        "receiptRef": { "type": "string", "maxLength": 80 },
+        "paymentMethod": { "type": "string", "enum": ["TASLIMU", "BENKI", "NAMBA_YA_MALIPO"] },
+        "status": { "type": "string", "enum": ["INASUBIRI", "IMEIDHINISHWA", "IMEKATALIWA", "IMEBATILISHWA"] },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "recordedAt": { "type": "string", "maxLength": 64 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "approvedAt": { "type": "string", "maxLength": 64 },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "reversalRequest": { "type": "object" },
+        "isDeleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "voucherNo", "category", "payeeName", "amount", "expenseDate", "status", "recordedBy", "recordedAt"]
+    },
+    "DeleteRequest": {
+      "title": "DeleteRequest",
+      "description": "Maombi ya kufuta data yanayosubiri idhini ya Admin Mkuu.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["PAYMENT", "EXPENSE", "STUDENT", "CONTRIBUTION", "VENDOR"] },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "entityLabel": { "type": "string", "maxLength": 200 },
+        "mode": { "type": "string", "enum": ["TEMPORARY", "PERMANENT"] },
+        "reason": { "type": "string", "maxLength": 400 },
+        "requestedBy": { "type": "string", "maxLength": 128 },
+        "requestedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["INASUBIRI", "IMEIDHINISHWA", "IMEKATALIWA"] },
+        "decidedBy": { "type": "string", "maxLength": 128 },
+        "decidedAt": { "type": "string", "maxLength": 64 },
+        "decisionNote": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "entityType", "entityId", "mode", "reason", "requestedBy", "status"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Kumbukumbu ya ukaguzi ya matendo yote muhimu ndani ya mfumo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 160 },
+        "userRole": { "type": "string", "enum": ["ADMIN_MKUU", "MWALIMU_MKUU", "MWALIMU_FEDHA", "MWALIMU_DARASA"] },
+        "action": { "type": "string", "maxLength": 160 },
+        "module": { "type": "string", "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["id", "timestamp", "userId", "userName", "userRole", "action", "module"]
+    },
+    "SavedReport": {
+      "title": "SavedReport",
+      "description": "Kumbukumbu za ripoti na nakala rudufu zilizohifadhiwa au kupakuliwa.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "reportType": { "type": "string", "maxLength": 64 },
+        "academicYear": { "type": "number" },
+        "totalCollected": { "type": "number" },
+        "totalExpected": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "reportType", "academicYear", "createdBy", "createdAt"]
+    },
+    "BootstrapMeta": {
+      "title": "BootstrapMeta",
+      "description": "Alama ya kuwa muundo wa msingi wa madarasa na aina za michango umeshaanzishwa.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "initializedAt": { "type": "string", "maxLength": 64 },
+        "initializedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["initialized"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "SchoolSettings" },
+      "description": "Mipangilio ya jumla ya shule (settings/main) na mali za muhuri/saini (settings/assets)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "AppUser" },
+      "description": "Profaili za watumiaji na ruhusa zao (bila nenosiri)."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "SchoolClass" },
+      "description": "Madarasa ya shule."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "Student" },
+      "description": "Rekodi za wanafunzi."
+    },
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "Contribution" },
+      "description": "Aina za michango na viwango."
+    },
+    "/waivers/{waiverId}": {
+      "schema": { "$ref": "StudentWaiver" },
+      "description": "Misamaha na punguzo kwa wanafunzi."
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "Vendor" },
+      "description": "Wauzaji wa shule."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "PaymentRecord" },
+      "description": "Malipo na risiti zote."
+    },
+    "/handovers/{handoverId}": {
+      "schema": { "$ref": "HandoverRecord" },
+      "description": "Makabidhiano ya fedha taslimu."
+    },
+    "/bankDeposits/{depositId}": {
+      "schema": { "$ref": "BankDeposit" },
+      "description": "Stakabadhi za kuweka fedha benki."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "ExpenseRecord" },
+      "description": "Matumizi ya shule."
+    },
+    "/deleteRequests/{requestId}": {
+      "schema": { "$ref": "DeleteRequest" },
+      "description": "Maombi ya kufuta rekodi."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "AuditLogEntry" },
+      "description": "Kumbukumbu za ukaguzi wa matendo yote."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "SavedReport" },
+      "description": "Ripoti zilizohifadhiwa."
+    },
+    "/meta/{metaId}": {
+      "schema": { "$ref": "BootstrapMeta" },
+      "description": "Alama za kuanzisha mfumo mara moja (meta/bootstrap)."
+    }
+  }
+}
