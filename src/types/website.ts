@@ -21,8 +21,14 @@ export interface WebsiteNoticeBanner {
   bodyEn: string;
 }
 
+export type WebsiteLibrarySectionType = 'vitabu' | 'makala' | 'miongozo';
+export type WebsiteLibraryLevel = 'primary' | 'secondary' | 'general';
+
 export interface WebsiteLibraryItem {
   id: string;
+  sectionType?: WebsiteLibrarySectionType;
+  level?: WebsiteLibraryLevel;
+  className?: string;
   titleSw: string;
   titleEn: string;
   categorySw: string;
@@ -37,6 +43,20 @@ export interface WebsiteLibraryItem {
   fileSize?: number;
   fileUrl?: string;
   fileType?: string;
+}
+
+export function resolveLibrarySectionType(item: WebsiteLibraryItem): WebsiteLibrarySectionType {
+  if (item.sectionType === 'vitabu' || item.sectionType === 'makala' || item.sectionType === 'miongozo') {
+    return item.sectionType;
+  }
+  const cat = `${item.categorySw || ''} ${item.categoryEn || ''}`.toLowerCase();
+  if (cat.includes('kitabu') || cat.includes('vitabu') || cat.includes('book')) {
+    return 'vitabu';
+  }
+  if (cat.includes('mwongozo') || cat.includes('miongozo') || cat.includes('guide')) {
+    return 'miongozo';
+  }
+  return 'makala';
 }
 
 export type WebsiteResultCategory =
@@ -90,6 +110,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
   library: [
     {
       id: 'marks-entry',
+      sectionType: 'miongozo',
       titleSw: 'Kuingiza Alama & Uchambuzi',
       titleEn: 'Marks Entry & Analysis',
       categorySw: 'Mwongozo 01',
@@ -106,6 +127,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
     },
     {
       id: 'a5-reports',
+      sectionType: 'miongozo',
       titleSw: 'Ripoti za A5 & Uchapishaji',
       titleEn: 'A5 Reports & Printing',
       categorySw: 'Mwongozo 02',
@@ -122,6 +144,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
     },
     {
       id: 'qr-verification',
+      sectionType: 'miongozo',
       titleSw: 'Uhakiki wa Ripoti kwa QR',
       titleEn: 'QR Code Report Verification',
       categorySw: 'Mwongozo 03',
@@ -138,6 +161,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
     },
     {
       id: 'parent-portal',
+      sectionType: 'miongozo',
       titleSw: 'Ukurasa wa Mzazi & Matangazo',
       titleEn: 'Parent Portal & Notices',
       categorySw: 'Mwongozo 04',

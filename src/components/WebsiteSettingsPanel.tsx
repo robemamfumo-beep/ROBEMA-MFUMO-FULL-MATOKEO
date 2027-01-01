@@ -28,9 +28,12 @@ import {
 import {
   DEFAULT_WEBSITE_SETTINGS,
   WebsiteLibraryItem,
+  WebsiteLibraryLevel,
+  WebsiteLibrarySectionType,
   WebsiteResultCategory,
   WebsiteResultLink,
   WebsiteSettings,
+  resolveLibrarySectionType,
 } from '../types/website';
 import {
   loadPublicWebsiteSettingsWithMeta,
@@ -97,15 +100,50 @@ async function compressImageFile(file: File, maxWidth = 1120, quality = 0.72): P
 
 const EMPTY_BOOK: WebsiteLibraryItem = {
   id: '',
+  sectionType: 'vitabu',
+  level: 'primary',
+  className: '',
   titleSw: '',
   titleEn: '',
-  categorySw: 'Makala',
-  categoryEn: 'Article',
+  categorySw: 'Kitabu',
+  categoryEn: 'Book',
   descSw: '',
   descEn: '',
   contentSw: '',
   contentEn: '',
   url: '',
+};
+
+const PRIMARY_CLASS_OPTIONS = [
+  'Awali',
+  'Darasa la I',
+  'Darasa la II',
+  'Darasa la III',
+  'Darasa la IV',
+  'Darasa la V',
+  'Darasa la VI',
+  'Darasa la VII',
+];
+
+const SECONDARY_CLASS_OPTIONS = [
+  'Kidato cha I',
+  'Kidato cha II',
+  'Kidato cha III',
+  'Kidato cha IV',
+  'Kidato cha V',
+  'Kidato cha VI',
+];
+
+const LIBRARY_SECTION_LABELS: Record<WebsiteLibrarySectionType, { sw: string; en: string }> = {
+  vitabu: { sw: 'VITABU', en: 'BOOKS' },
+  makala: { sw: 'MAKALA MBALIMBALI', en: 'ARTICLES' },
+  miongozo: { sw: 'MIONGOZO MBALIMBALI', en: 'GUIDES' },
+};
+
+const LIBRARY_LEVEL_LABELS: Record<WebsiteLibraryLevel, { sw: string; en: string }> = {
+  primary: { sw: 'Shule ya Msingi', en: 'Primary School' },
+  secondary: { sw: 'Sekondari', en: 'Secondary School' },
+  general: { sw: 'Nyingine / Jumla', en: 'General / Other' },
 };
 
 const LIBRARY_FILE_ACCEPT =
@@ -518,13 +556,33 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       return;
     }
 
+    const sectionType: WebsiteLibrarySectionType =
+      bookDraft.sectionType || resolveLibrarySectionType(bookDraft);
+    const level: WebsiteLibraryLevel | undefined =
+      sectionType === 'vitabu' ? bookDraft.level || 'primary' : undefined;
+    const className = sectionType === 'vitabu' ? (bookDraft.className || '').trim() : '';
+
     const activeCategory = (isSw ? bookDraft.categorySw : bookDraft.categoryEn).trim();
     const activeDesc = (isSw ? bookDraft.descSw : bookDraft.descEn).trim();
     const activeContent = (isSw ? bookDraft.contentSw : bookDraft.contentEn).trim();
-    const defaultCat = isSw ? 'Makala' : 'Article';
+    const defaultCat =
+      sectionType === 'vitabu'
+        ? isSw
+          ? 'Kitabu'
+          : 'Book'
+        : sectionType === 'miongozo'
+          ? isSw
+            ? 'Mwongozo'
+            : 'Guide'
+          : isSw
+            ? 'Makala'
+            : 'Article';
 
     const item: WebsiteLibraryItem = {
       id: editingBookId || `lib_${Date.now()}`,
+      sectionType,
+      ...(level ? { level } : {}),
+      ...(className ? { className } : {}),
       titleSw: isSw ? activeTitle : bookDraft.titleSw.trim() || activeTitle,
       titleEn: isSw ? bookDraft.titleEn.trim() || activeTitle : activeTitle,
       categorySw: isSw
@@ -1775,6 +1833,105 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               )}
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                <span>{lang === 'sw' ? 'Kundi la Maktaba *' : 'Library Section *'}</span>
+                <select
+                  value={bookDraft.sectionType || 'vitabu'}
+                  onChange={(e) => {
+                    const nextType = e.target.value as WebsiteLibrarySectionType;
+                    setBookDraft((p) => ({
+                      ...p,
+                      sectionType: nextType,
+                      level: nextType === 'vitabu' ? p.level || 'primary' : undefined,
+                      className: nextType === 'vitabu' ? p.className || '' : '',
+                      categorySw:
+                        nextType === 'vitabu'
+                          ? 'Kitabu'
+                          : nextType === 'miongozo'
+                            ? 'Mwongozo'
+                            : 'Makala',
+                      categoryEn:
+                        nextType === 'vitabu'
+                          ? 'Book'
+                          : nextType === 'miongozo'
+                            ? 'Guide'
+                            : 'Article',
+                    }));
+                  }}
+                  className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-2.5 text-xs text-slate-900 dark:text-white"
+                >
+                  <option value="vitabu">{lang === 'sw' ? 'VITABU' : 'BOOKS'}</option>
+                  <option value="makala">
+                    {lang === 'sw' ? 'MAKALA MBALIMBALI' : 'ARTICLES'}
+                  </option>
+                  <option value="miongozo">
+                    {lang === 'sw' ? 'MIONGOZO MBALIMBALI' : 'GUIDES'}
+                  </option>
+                </select>
+              </label>
+
+              {(bookDraft.sectionType || 'vitabu') === 'vitabu' && (
+                <>
+                  <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                    <span>{lang === 'sw' ? 'Ngazi ya Shule' : 'School Level'}</span>
+                    <select
+                      value={bookDraft.level || 'primary'}
+                      onChange={(e) => {
+                        const nextLevel = e.target.value as WebsiteLibraryLevel;
+                        setBookDraft((p) => ({
+                          ...p,
+                          level: nextLevel,
+                          className: '',
+                        }));
+                      }}
+                      className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-2.5 text-xs text-slate-900 dark:text-white"
+                    >
+                      <option value="primary">
+                        {lang === 'sw' ? 'Vitabu vya Shule ya Msingi' : 'Primary School Books'}
+                      </option>
+                      <option value="secondary">
+                        {lang === 'sw' ? 'Vitabu vya Sekondari' : 'Secondary School Books'}
+                      </option>
+                      <option value="general">
+                        {lang === 'sw' ? 'Vitabu Vingine / Jumla' : 'Other / General Books'}
+                      </option>
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                    <span>{lang === 'sw' ? 'Darasa / Kidato (hiari)' : 'Class / Form (optional)'}</span>
+                    <input
+                      type="text"
+                      list="robema-library-class-list"
+                      value={bookDraft.className || ''}
+                      onChange={(e) => setBookDraft((p) => ({ ...p, className: e.target.value }))}
+                      placeholder={
+                        (bookDraft.level || 'primary') === 'secondary'
+                          ? lang === 'sw'
+                            ? 'Mfano: Kidato cha IV'
+                            : 'e.g. Form IV'
+                          : lang === 'sw'
+                            ? 'Mfano: Darasa la IV'
+                            : 'e.g. Standard IV'
+                      }
+                      className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-2.5 text-xs text-slate-900 dark:text-white"
+                    />
+                    <datalist id="robema-library-class-list">
+                      {((bookDraft.level || 'primary') === 'secondary'
+                        ? SECONDARY_CLASS_OPTIONS
+                        : (bookDraft.level || 'primary') === 'primary'
+                          ? PRIMARY_CLASS_OPTIONS
+                          : [...PRIMARY_CLASS_OPTIONS, ...SECONDARY_CLASS_OPTIONS]
+                      ).map((opt) => (
+                        <option key={opt} value={opt} />
+                      ))}
+                    </datalist>
+                  </label>
+                </>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="text"
@@ -1801,8 +1958,8 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                 }}
                 placeholder={
                   lang === 'sw'
-                    ? 'Aina (mfano: Kitabu, Makala, Mwongozo)'
-                    : 'Category (e.g. Book, Article, Guide)'
+                    ? 'Lebo ndogo / Somo (mfano: Hisabati, Mwongozo 01)'
+                    : 'Label / Subject (e.g. Mathematics, Guide 01)'
                 }
                 className="h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
               />
@@ -1986,11 +2143,28 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                   className="rounded-lg border border-slate-200 dark:border-teal-500/20 bg-white dark:bg-[#0B2420] px-3 py-2.5 flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-[#025C47] dark:text-emerald-300">
-                      {lang === 'sw'
-                        ? item.categorySw || item.categoryEn
-                        : item.categoryEn || item.categorySw}
-                    </div>
+                    {(() => {
+                      const sec = resolveLibrarySectionType(item);
+                      const secLabel = lang === 'sw' ? LIBRARY_SECTION_LABELS[sec].sw : LIBRARY_SECTION_LABELS[sec].en;
+                      const lvlLabel =
+                        sec === 'vitabu' && item.level
+                          ? lang === 'sw'
+                            ? LIBRARY_LEVEL_LABELS[item.level].sw
+                            : LIBRARY_LEVEL_LABELS[item.level].en
+                          : '';
+                      const subLabel =
+                        lang === 'sw'
+                          ? item.categorySw || item.categoryEn
+                          : item.categoryEn || item.categorySw;
+                      return (
+                        <div className="text-[11px] font-semibold text-[#025C47] dark:text-emerald-300">
+                          {secLabel}
+                          {lvlLabel ? ` · ${lvlLabel}` : ''}
+                          {sec === 'vitabu' && item.className ? ` · ${item.className}` : ''}
+                          {subLabel ? ` · ${subLabel}` : ''}
+                        </div>
+                      );
+                    })()}
                     <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                       {lang === 'sw'
                         ? item.titleSw || item.titleEn
@@ -2027,9 +2201,13 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        const sec = resolveLibrarySectionType(item);
                         setEditingBookId(item.id);
                         setBookDraft({
                           ...item,
+                          sectionType: sec,
+                          level: sec === 'vitabu' ? item.level || 'primary' : undefined,
+                          className: sec === 'vitabu' ? item.className || '' : '',
                           titleSw: item.titleSw || item.titleEn,
                           titleEn: item.titleEn || item.titleSw,
                           categorySw: item.categorySw || item.categoryEn,

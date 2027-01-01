@@ -34,6 +34,7 @@ import {
   WebsiteResultCategory,
   WebsiteResultLink,
   WebsiteSettings,
+  resolveLibrarySectionType,
 } from '../types/website';
 import { loadPublicWebsiteSettings } from '../utils/websiteSettingsCloud';
 import heroCampusImg from '../assets/images/robema_hero_campus_1798647271648.jpg';
@@ -123,6 +124,39 @@ function formatLibraryFileSize(bytes?: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function getClassSortRank(label: string): number {
+  const lower = label.toLowerCase();
+  if (lower.includes('awali') || lower.includes('pre')) return 0;
+  if (/\b(i|1|kwanza|one)\b/.test(lower) && !/\b(ii|iii|iv|vi|vii)\b/.test(lower)) return 1;
+  if (/\b(ii|2|pili|two)\b/.test(lower) && !/\b(iii|vii)\b/.test(lower)) return 2;
+  if (/\b(iii|3|tatu|three)\b/.test(lower)) return 3;
+  if (/\b(iv|4|nne|four)\b/.test(lower)) return 4;
+  if (/\b(v|5|tano|five)\b/.test(lower) && !/\b(iv|vi|vii)\b/.test(lower)) return 5;
+  if (/\b(vi|6|sita|six)\b/.test(lower) && !/\bvii\b/.test(lower)) return 6;
+  if (/\b(vii|7|saba|seven)\b/.test(lower)) return 7;
+  return 99;
+}
+
+function groupByClassName(items: WebsiteLibraryItem[]): { label: string; items: WebsiteLibraryItem[] }[] {
+  const map = new Map<string, WebsiteLibraryItem[]>();
+  for (const item of items) {
+    const key = (item.className || '').trim();
+    const list = map.get(key) || [];
+    list.push(item);
+    map.set(key, list);
+  }
+  return Array.from(map.entries())
+    .sort(([a], [b]) => {
+      if (!a && b) return 1;
+      if (a && !b) return -1;
+      const ra = getClassSortRank(a);
+      const rb = getClassSortRank(b);
+      if (ra !== rb) return ra - rb;
+      return a.localeCompare(b);
+    })
+    .map(([label, list]) => ({ label, items: list }));
+}
+
 function formatAnnouncementDate(iso: string, lang: Lang): string {
   try {
     const d = new Date(iso);
@@ -210,6 +244,39 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
     siteSettings.library && siteSettings.library.length > 0
       ? siteSettings.library
       : DEFAULT_WEBSITE_SETTINGS.library;
+  const groupedLibrary = useMemo(() => {
+    const booksPrimary: WebsiteLibraryItem[] = [];
+    const booksSecondary: WebsiteLibraryItem[] = [];
+    const booksGeneral: WebsiteLibraryItem[] = [];
+    const articles: WebsiteLibraryItem[] = [];
+    const guides: WebsiteLibraryItem[] = [];
+
+    for (const item of libraryItems) {
+      const sec = resolveLibrarySectionType(item);
+      if (sec === 'vitabu') {
+        if (item.level === 'secondary') {
+          booksSecondary.push(item);
+        } else if (item.level === 'general') {
+          booksGeneral.push(item);
+        } else {
+          booksPrimary.push(item);
+        }
+      } else if (sec === 'miongozo') {
+        guides.push(item);
+      } else {
+        articles.push(item);
+      }
+    }
+
+    return {
+      hasBooks: booksPrimary.length > 0 || booksSecondary.length > 0 || booksGeneral.length > 0,
+      booksPrimaryByClass: groupByClassName(booksPrimary),
+      booksSecondaryByClass: groupByClassName(booksSecondary),
+      booksGeneral,
+      articles,
+      guides,
+    };
+  }, [libraryItems]);
   const resultLinks: WebsiteResultLink[] = useMemo(() => {
     const raw = Array.isArray(siteSettings.resultLinks) ? siteSettings.resultLinks : [];
     return raw.filter((item) => {
@@ -1539,72 +1606,184 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
-            {libraryItems.map((item) => (
-              <div
-                key={item.id}
-                className="group rounded-2xl border border-slate-200 bg-[#f9fbfa] hover:bg-white hover:border-teal-600/40 p-6 transition-all flex items-start gap-4"
-              >
-                <div className="w-11 h-11 rounded-xl bg-[#09292B] text-[#6EE7B7] flex items-center justify-center shrink-0">
-                  {item.fileUrl ? (
-                    <FileText className="w-5 h-5" />
-                  ) : (
-                    <BookOpen className="w-5 h-5" />
+          <div className="mt-10 space-y-12">
+            {(() => {
+              const renderCard = (item: WebsiteLibraryItem) => (
+                <div
+                  key={item.id}
+                  className="group rounded-2xl border border-slate-200 bg-[#f9fbfa] hover:bg-white hover:border-teal-600/40 p-6 transition-all flex items-start gap-4"
+                >
+                  <div className="w-11 h-11 rounded-xl bg-[#09292B] text-[#6EE7B7] flex items-center justify-center shrink-0">
+                    {item.fileUrl ? (
+                      <FileText className="w-5 h-5" />
+                    ) : (
+                      <BookOpen className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-slate-500">
+                      <span>{lang === 'sw' ? item.categorySw : item.categoryEn}</span>
+                      {item.className && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-slate-700">{item.className}</span>
+                        </>
+                      )}
+                      {item.fileUrl && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-[#025c47]">
+                            {(item.fileType || 'FILE').toUpperCase()}
+                            {item.fileSize ? ` · ${formatLibraryFileSize(item.fileSize)}` : ''}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <h4 className="mt-1 font-display text-[17px] font-bold text-[#071f24] group-hover:text-[#025c47] transition-colors">
+                      {lang === 'sw' ? item.titleSw : item.titleEn}
+                    </h4>
+                    <p className="mt-1.5 text-[14px] text-slate-600 leading-relaxed">
+                      {lang === 'sw' ? item.descSw : item.descEn}
+                    </p>
+                    <div className="mt-3.5 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setOpenGuide(item)}
+                        className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#025c47] hover:text-[#014737] cursor-pointer focus:outline-none focus-visible:underline"
+                      >
+                        <span>{lang === 'sw' ? 'Soma Zaidi' : 'Read More'}</span>
+                        <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                      </button>
+                      {item.fileUrl && (
+                        <a
+                          href={item.fileUrl}
+                          download={item.fileName || undefined}
+                          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#026C52] hover:bg-[#015540] text-white text-[12px] font-bold transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{lang === 'sw' ? 'Pakua' : 'Download'}</span>
+                        </a>
+                      )}
+                      {item.url && (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#F5A623] hover:bg-[#e59613] text-[#0b1f1c] text-[12px] font-bold transition-colors"
+                        >
+                          <span>{lang === 'sw' ? 'Fungua Kiungo' : 'Open Link'}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+
+              return (
+                <>
+                  {/* 1. VITABU (only shown when at least one book exists) */}
+                  {groupedLibrary.hasBooks && (
+                    <div className="space-y-8">
+                      <div className="flex items-center gap-3 border-b-2 border-[#025c47]/20 pb-2.5">
+                        <BookOpen className="w-5 h-5 text-[#025c47] shrink-0" />
+                        <h3 className="font-display text-[20px] sm:text-[22px] font-extrabold uppercase tracking-wide text-[#071f24]">
+                          {lang === 'sw' ? 'VITABU' : 'BOOKS'}
+                        </h3>
+                      </div>
+
+                      {groupedLibrary.booksPrimaryByClass.length > 0 && (
+                        <div className="space-y-5">
+                          <h4 className="font-display text-[15px] sm:text-[16px] font-extrabold uppercase tracking-wide text-[#025c47]">
+                            {lang === 'sw'
+                              ? 'VITABU VYA SHULE YA MSINGI'
+                              : 'PRIMARY SCHOOL BOOKS'}
+                          </h4>
+                          {groupedLibrary.booksPrimaryByClass.map((group) => (
+                            <div key={`pri-${group.label || 'all'}`} className="space-y-3">
+                              {group.label && (
+                                <h5 className="text-[13px] font-bold uppercase tracking-wider text-slate-700 pl-3 border-l-2 border-[#025c47]">
+                                  {group.label.toUpperCase()}
+                                </h5>
+                              )}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {group.items.map(renderCard)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {groupedLibrary.booksSecondaryByClass.length > 0 && (
+                        <div className="space-y-5">
+                          <h4 className="font-display text-[15px] sm:text-[16px] font-extrabold uppercase tracking-wide text-[#025c47]">
+                            {lang === 'sw'
+                              ? 'VITABU VYA SEKONDARI'
+                              : 'SECONDARY SCHOOL BOOKS'}
+                          </h4>
+                          {groupedLibrary.booksSecondaryByClass.map((group) => (
+                            <div key={`sec-${group.label || 'all'}`} className="space-y-3">
+                              {group.label && (
+                                <h5 className="text-[13px] font-bold uppercase tracking-wider text-slate-700 pl-3 border-l-2 border-[#025c47]">
+                                  {group.label.toUpperCase()}
+                                </h5>
+                              )}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                {group.items.map(renderCard)}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {groupedLibrary.booksGeneral.length > 0 && (
+                        <div className="space-y-3">
+                          {(groupedLibrary.booksPrimaryByClass.length > 0 ||
+                            groupedLibrary.booksSecondaryByClass.length > 0) && (
+                            <h4 className="font-display text-[15px] sm:text-[16px] font-extrabold uppercase tracking-wide text-[#025c47]">
+                              {lang === 'sw' ? 'VITABU VINGINE' : 'OTHER BOOKS'}
+                            </h4>
+                          )}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {groupedLibrary.booksGeneral.map(renderCard)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-slate-500">
-                    <span>{lang === 'sw' ? item.categorySw : item.categoryEn}</span>
-                    {item.fileUrl && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[#025c47]">
-                          {(item.fileType || 'FILE').toUpperCase()}
-                          {item.fileSize ? ` · ${formatLibraryFileSize(item.fileSize)}` : ''}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <h3 className="mt-1 font-display text-[17px] font-bold text-[#071f24] group-hover:text-[#025c47] transition-colors">
-                    {lang === 'sw' ? item.titleSw : item.titleEn}
-                  </h3>
-                  <p className="mt-1.5 text-[14px] text-slate-600 leading-relaxed">
-                    {lang === 'sw' ? item.descSw : item.descEn}
-                  </p>
-                  <div className="mt-3.5 flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setOpenGuide(item)}
-                      className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#025c47] hover:text-[#014737] cursor-pointer focus:outline-none focus-visible:underline"
-                    >
-                      <span>{lang === 'sw' ? 'Soma Makala' : 'Read Item'}</span>
-                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                    </button>
-                    {item.fileUrl && (
-                      <a
-                        href={item.fileUrl}
-                        download={item.fileName || undefined}
-                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#026C52] hover:bg-[#015540] text-white text-[12px] font-bold transition-colors"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{lang === 'sw' ? 'Pakua' : 'Download'}</span>
-                      </a>
-                    )}
-                    {item.url && (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#F5A623] hover:bg-[#e59613] text-[#0b1f1c] text-[12px] font-bold transition-colors"
-                      >
-                        <span>{lang === 'sw' ? 'Fungua Kiungo' : 'Open Link'}</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
+
+                  {/* 2. MAKALA MBALIMBALI (only shown when at least one article exists) */}
+                  {groupedLibrary.articles.length > 0 && (
+                    <div className="space-y-5">
+                      <div className="flex items-center gap-3 border-b-2 border-[#025c47]/20 pb-2.5">
+                        <FileText className="w-5 h-5 text-[#025c47] shrink-0" />
+                        <h3 className="font-display text-[20px] sm:text-[22px] font-extrabold uppercase tracking-wide text-[#071f24]">
+                          {lang === 'sw' ? 'MAKALA MBALIMBALI' : 'ARTICLES'}
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {groupedLibrary.articles.map(renderCard)}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3. MIONGOZO MBALIMBALI (only shown when at least one guide exists) */}
+                  {groupedLibrary.guides.length > 0 && (
+                    <div className="space-y-5">
+                      <div className="flex items-center gap-3 border-b-2 border-[#025c47]/20 pb-2.5">
+                        <GraduationCap className="w-5 h-5 text-[#025c47] shrink-0" />
+                        <h3 className="font-display text-[20px] sm:text-[22px] font-extrabold uppercase tracking-wide text-[#071f24]">
+                          {lang === 'sw' ? 'MIONGOZO MBALIMBALI' : 'GUIDES'}
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {groupedLibrary.guides.map(renderCard)}
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
       </section>

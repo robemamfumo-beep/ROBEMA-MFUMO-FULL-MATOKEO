@@ -4443,6 +4443,7 @@ async function createApp(options = {}) {
   const DEFAULT_SITE_LIBRARY = [
     {
       id: "marks-entry",
+      sectionType: "miongozo",
       titleSw: "Kuingiza Alama & Uchambuzi",
       titleEn: "Marks Entry & Analysis",
       categorySw: "Mwongozo 01",
@@ -4455,6 +4456,7 @@ async function createApp(options = {}) {
     },
     {
       id: "a5-reports",
+      sectionType: "miongozo",
       titleSw: "Ripoti za A5 & Uchapishaji",
       titleEn: "A5 Reports & Printing",
       categorySw: "Mwongozo 02",
@@ -4467,6 +4469,7 @@ async function createApp(options = {}) {
     },
     {
       id: "qr-verification",
+      sectionType: "miongozo",
       titleSw: "Uhakiki wa Ripoti kwa QR",
       titleEn: "QR Code Report Verification",
       categorySw: "Mwongozo 03",
@@ -4479,6 +4482,7 @@ async function createApp(options = {}) {
     },
     {
       id: "parent-portal",
+      sectionType: "miongozo",
       titleSw: "Ukurasa wa Mzazi & Matangazo",
       titleEn: "Parent Portal & Notices",
       categorySw: "Mwongozo 04",
@@ -4507,8 +4511,16 @@ async function createApp(options = {}) {
       const fileSize = typeof r.fileSize === "number" && Number.isFinite(r.fileSize) && r.fileSize >= 0 ? Math.round(r.fileSize) : 0;
       const fileUrl = cleanSiteUrl(r.fileUrl);
       const fileType = cleanSiteText(r.fileType, 16).replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+      const rawSection = cleanSiteText(r.sectionType, 20).toLowerCase();
+      const sectionType = rawSection === "vitabu" || rawSection === "makala" || rawSection === "miongozo" ? rawSection : "";
+      const rawLevel = cleanSiteText(r.level, 20).toLowerCase();
+      const level = rawLevel === "primary" || rawLevel === "secondary" || rawLevel === "general" ? rawLevel : "";
+      const className = cleanSiteText(r.className, 60);
       return {
         id: rawId || `lib_${Date.now()}_${idx}`,
+        ...sectionType ? { sectionType } : {},
+        ...level ? { level } : {},
+        ...className ? { className } : {},
         titleSw: titleSw || titleEn,
         titleEn: titleEn || titleSw,
         categorySw: cleanSiteText(r.categorySw, 60) || "Makala",

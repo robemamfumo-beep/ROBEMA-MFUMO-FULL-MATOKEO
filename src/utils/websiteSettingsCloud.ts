@@ -13,6 +13,8 @@ import {
 import {
   DEFAULT_WEBSITE_SETTINGS,
   WebsiteLibraryItem,
+  WebsiteLibraryLevel,
+  WebsiteLibrarySectionType,
   WebsiteResultCategory,
   WebsiteResultLink,
   WebsiteSettings,
@@ -81,6 +83,8 @@ function hasCustomLibraryData(s: WebsiteSettings): boolean {
     (item) =>
       Boolean(item.url && item.url.trim()) ||
       Boolean(item.fileUrl && item.fileUrl.trim()) ||
+      Boolean(item.className && item.className.trim()) ||
+      (item.sectionType && item.sectionType !== 'miongozo') ||
       !DEFAULT_LIBRARY_IDS.has(item.id)
   );
 }
@@ -165,8 +169,22 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
               : 0;
           const fileUrl = cleanUrl(r.fileUrl);
           const fileType = cleanStr(r.fileType, 16).replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+          const rawSection = cleanStr(r.sectionType, 20).toLowerCase();
+          const sectionType: WebsiteLibrarySectionType | undefined =
+            rawSection === 'vitabu' || rawSection === 'makala' || rawSection === 'miongozo'
+              ? rawSection
+              : undefined;
+          const rawLevel = cleanStr(r.level, 20).toLowerCase();
+          const level: WebsiteLibraryLevel | undefined =
+            rawLevel === 'primary' || rawLevel === 'secondary' || rawLevel === 'general'
+              ? rawLevel
+              : undefined;
+          const className = cleanStr(r.className, 60);
           return {
             id,
+            ...(sectionType ? { sectionType } : {}),
+            ...(level ? { level } : {}),
+            ...(className ? { className } : {}),
             titleSw: titleSw || titleEn,
             titleEn: titleEn || titleSw,
             categorySw: cleanStr(r.categorySw, 60) || 'Makala',
