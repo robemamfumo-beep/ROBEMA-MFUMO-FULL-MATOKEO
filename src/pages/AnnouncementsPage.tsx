@@ -5,6 +5,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Image as ImageIcon,
   Loader2,
   Megaphone,
   Plus,
@@ -13,6 +14,7 @@ import {
   School,
   Send,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -70,6 +72,8 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
   const [audience, setAudience] = useState<AnnouncementAudience>('all');
   const [priority, setPriority] = useState<AnnouncementPriority>('important');
   const [schoolId, setSchoolId] = useState<string>(isSuperAdmin ? 'ALL' : authUser.schoolId || '');
+  const [imageUrl, setImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [active, setActive] = useState(true);
 
   const loadAnnouncements = useCallback(async () => {
@@ -125,6 +129,7 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
     setAudience('all');
     setPriority('important');
     setSchoolId(isSuperAdmin ? 'ALL' : authUser.schoolId || '');
+    setImageUrl('');
     setActive(true);
   };
 
@@ -135,9 +140,85 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
     setAudience(item.audience);
     setPriority(item.priority);
     setSchoolId(isSuperAdmin ? item.schoolId || 'ALL' : authUser.schoolId || '');
+    setImageUrl(item.imageUrl || '');
     setActive(item.active);
     setNotice(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowed.includes(file.type.toLowerCase())) {
+      setNotice({
+        type: 'err',
+        text: lang === 'sw' ? 'Tumia picha ya PNG, JPG au WEBP pekee.' : 'Use PNG, JPG, or WEBP only.',
+      });
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setNotice({
+        type: 'err',
+        text: lang === 'sw' ? 'Ukubwa wa picha usizidi 8 MB.' : 'Image must be 8 MB or smaller.',
+      });
+      return;
+    }
+    setUploadingImage(true);
+    setNotice(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error(lang === 'sw' ? 'Imeshindikana kusoma picha.' : 'Failed to read image.'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error(lang === 'sw' ? 'Picha haijasomeka.' : 'Invalid image file.'));
+          img.onload = () => {
+            const maxWidth = 1280;
+            const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('Canvas error'));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.8));
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch('/api/media/upload-image', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ fileName: file.name || 'notice.jpg', dataBase64: dataUrl }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { imageUrl?: string; error?: string };
+      if (!res.ok || !data.imageUrl) {
+        setNotice({
+          type: 'err',
+          text: data.error || (lang === 'sw' ? 'Imeshindikana kupakia picha.' : 'Failed to upload image.'),
+        });
+        return;
+      }
+      setImageUrl(data.imageUrl);
+      setNotice({
+        type: 'ok',
+        text: lang === 'sw' ? 'Picha imepakiwa kikamilifu.' : 'Image uploaded successfully.',
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : lang === 'sw' ? 'Hitilafu ya kupakia picha.' : 'Image upload error.',
+      });
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -170,6 +251,7 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
           audience,
           priority,
           active,
+          imageUrl: imageUrl.trim(),
           ...(isSuperAdmin ? { schoolId } : {}),
         }),
       });
@@ -554,12 +636,75 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
               />
             </label>
           </div>
+          {/* Optional Announcement Image */}
+          <div className="md:col-span-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3.5 space-y-2.5 dark:border-slate-700 dark:bg-slate-950/40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                <ImageIcon className="h-4 w-4 text-blue-600 dark:text-sky-400" />
+                <span>
+                  {lang === 'sw' ? 'Picha ya Tangazo (Hiari)' : 'Announcement Image (Optional)'}
+                </span>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-700">
+                {uploadingImage ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {uploadingImage
+                    ? lang === 'sw'
+                      ? 'Inapakia...'
+                      : 'Uploading...'
+                    : lang === 'sw'
+                      ? 'Pakia Picha'
+                      : 'Upload Image'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={uploadingImage}
+                  onChange={(e) => void handleUploadImage(e)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+            <input
+              type="text"
+              inputMode="url"
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+              placeholder={
+                lang === 'sw'
+                  ? 'Au weka kiungo cha picha (hiari, mfano: https://...)'
+                  : 'Or paste image URL (optional, e.g. https://...)'
+              }
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
+            {imageUrl.trim() && (
+              <div className="flex items-center gap-3 pt-1">
+                <img
+                  src={imageUrl.trim()}
+                  alt=""
+                  className="h-16 w-24 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => setImageUrl('')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>{lang === 'sw' ? 'Ondoa Picha' : 'Remove Image'}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || uploadingImage}
             className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-500 disabled:opacity-60"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
@@ -679,6 +824,13 @@ export const AnnouncementsPage: React.FC<AnnouncementsPageProps> = ({
                       <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                         {item.title}
                       </h3>
+                      {item.imageUrl && (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="mt-2 max-h-48 w-full max-w-sm rounded-xl border border-slate-200 object-cover dark:border-slate-700"
+                        />
+                      )}
                       <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                         {item.body}
                       </p>

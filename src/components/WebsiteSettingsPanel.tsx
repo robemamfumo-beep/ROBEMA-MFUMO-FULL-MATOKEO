@@ -48,6 +48,7 @@ interface ServerAnnouncementSummary {
   priority: 'normal' | 'important' | 'breaking';
   schoolId: string | null;
   schoolName?: string;
+  imageUrl?: string;
   active: boolean;
   createdAt: string;
 }
@@ -112,6 +113,7 @@ const EMPTY_BOOK: WebsiteLibraryItem = {
   contentSw: '',
   contentEn: '',
   url: '',
+  imageUrl: '',
 };
 
 const PRIMARY_CLASS_OPTIONS = [
@@ -256,12 +258,15 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [annPriority, setAnnPriority] = useState<'normal' | 'important' | 'breaking'>('important');
+  const [annImageUrl, setAnnImageUrl] = useState('');
+  const [uploadingAnnImage, setUploadingAnnImage] = useState(false);
   const [postingAnn, setPostingAnn] = useState(false);
 
   // Library item editor
   const [bookDraft, setBookDraft] = useState<WebsiteLibraryItem>(EMPTY_BOOK);
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [uploadingBookFile, setUploadingBookFile] = useState(false);
+  const [uploadingBookImage, setUploadingBookImage] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{
     percent: number;
     uploadedBytes: number;
@@ -431,6 +436,80 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
     }
   };
 
+  const uploadOptionalImage = async (file: File): Promise<string> => {
+    const dataUrl = await compressImageFile(file, 1280, 0.8);
+    const res = await fetch('/api/media/upload-image', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ fileName: file.name || 'image.jpg', dataBase64: dataUrl }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { imageUrl?: string; error?: string };
+    if (!res.ok || !data.imageUrl) {
+      throw new Error(
+        data.error ||
+          (lang === 'sw' ? 'Imeshindikana kupakia picha kwenye seva.' : 'Failed to upload image.')
+      );
+    }
+    return data.imageUrl;
+  };
+
+  const handleUploadAnnImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingAnnImage(true);
+    try {
+      const url = await uploadOptionalImage(file);
+      setAnnImageUrl(url);
+      onNotify(
+        lang === 'sw' ? 'Picha ya tangazo imepakiwa.' : 'Announcement image uploaded.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? err.message
+          : lang === 'sw'
+            ? 'Imeshindikana kupakia picha.'
+            : 'Failed to upload image.',
+        'error'
+      );
+    } finally {
+      setUploadingAnnImage(false);
+    }
+  };
+
+  const handleUploadBookImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingBookImage(true);
+    try {
+      const url = await uploadOptionalImage(file);
+      setBookDraft((p) => ({ ...p, imageUrl: url }));
+      onNotify(
+        lang === 'sw' ? 'Picha imepakiwa.' : 'Image uploaded.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? err.message
+          : lang === 'sw'
+            ? 'Imeshindikana kupakia picha.'
+            : 'Failed to upload image.',
+        'error'
+      );
+    } finally {
+      setUploadingBookImage(false);
+    }
+  };
+
   const handlePostAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = annTitle.trim();
@@ -440,6 +519,17 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
         lang === 'sw'
           ? 'Weka kichwa cha tangazo na ujumbe kamili.'
           : 'Enter both announcement title and message.',
+        'error'
+      );
+      return;
+    }
+    const rawAnnImg = annImageUrl.trim();
+    const normalizedAnnImg = rawAnnImg ? normalizeResultUrl(rawAnnImg) : '';
+    if (rawAnnImg && !normalizedAnnImg) {
+      onNotify(
+        lang === 'sw'
+          ? 'Kiungo cha picha si sahihi. Tumia https://... au pakia picha.'
+          : 'Invalid image URL. Use https://... or upload an image.',
         'error'
       );
       return;
@@ -459,6 +549,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
           audience: 'all',
           priority: annPriority,
           schoolId: 'ALL',
+          imageUrl: normalizedAnnImg,
           active: true,
         }),
       });
@@ -473,6 +564,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       }
       setAnnTitle('');
       setAnnBody('');
+      setAnnImageUrl('');
       onNotify(
         lang === 'sw'
           ? 'Tangazo la mfumo mzima limechapishwa kwenye tovuti.'
@@ -578,6 +670,18 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
             ? 'Makala'
             : 'Article';
 
+    const rawBookImg = (bookDraft.imageUrl || '').trim();
+    const normalizedBookImg = rawBookImg ? normalizeResultUrl(rawBookImg) : '';
+    if (rawBookImg && !normalizedBookImg) {
+      onNotify(
+        isSw
+          ? 'Kiungo cha picha si sahihi. Tumia https://... au pakia picha.'
+          : 'Invalid image link. Use https://... or upload an image.',
+        'error'
+      );
+      return;
+    }
+
     const item: WebsiteLibraryItem = {
       id: editingBookId || `lib_${Date.now()}`,
       sectionType,
@@ -596,6 +700,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       contentSw: isSw ? activeContent : bookDraft.contentSw.trim() || activeContent,
       contentEn: isSw ? bookDraft.contentEn.trim() || activeContent : activeContent,
       url: normalizedBookUrl,
+      ...(normalizedBookImg ? { imageUrl: normalizedBookImg } : {}),
       ...(bookDraft.fileId && bookDraft.fileUrl
         ? {
             fileId: bookDraft.fileId,
@@ -1527,10 +1632,73 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               }
               className="w-full rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 py-2 text-xs text-slate-900 dark:text-white"
             />
+            {/* Optional announcement image */}
+            <div className="rounded-lg border border-dashed border-slate-300 dark:border-teal-500/35 bg-white/80 dark:bg-[#0B2420]/60 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <ImageIcon className="h-3.5 w-3.5 text-[#026C52] dark:text-emerald-300" />
+                  <span>
+                    {lang === 'sw' ? 'Picha ya Tangazo (Hiari)' : 'Announcement Image (Optional)'}
+                  </span>
+                </div>
+                <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-semibold cursor-pointer">
+                  {uploadingAnnImage ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {uploadingAnnImage
+                      ? lang === 'sw'
+                        ? 'Inapakia...'
+                        : 'Uploading...'
+                      : lang === 'sw'
+                        ? 'Pakia Picha'
+                        : 'Upload Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={uploadingAnnImage}
+                    onChange={(e) => void handleUploadAnnImage(e)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <input
+                type="text"
+                inputMode="url"
+                value={annImageUrl}
+                onChange={(e) => setAnnImageUrl(e.target.value)}
+                placeholder={
+                  lang === 'sw'
+                    ? 'Au weka kiungo cha picha (hiari, mf. https://...)'
+                    : 'Or paste image URL (optional, e.g. https://...)'
+                }
+                className="w-full h-8 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-2.5 text-[11.5px] text-slate-900 dark:text-white"
+              />
+              {annImageUrl.trim() && (
+                <div className="flex items-center gap-3 pt-1">
+                  <img
+                    src={annImageUrl.trim()}
+                    alt=""
+                    className="h-14 w-20 rounded-lg object-cover border border-slate-200 dark:border-teal-500/30 bg-slate-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setAnnImageUrl('')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>{lang === 'sw' ? 'Ondoa Picha' : 'Remove Image'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={postingAnn}
+                disabled={postingAnn || uploadingAnnImage}
                 className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#DC2626] hover:bg-[#b91c1c] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {postingAnn ? (
@@ -1567,12 +1735,21 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                     key={ann.id}
                     className="rounded-lg border border-slate-200 dark:border-teal-500/20 bg-white dark:bg-[#0B2420] px-3 py-2.5 flex items-start justify-between gap-3"
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {ann.title}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">
-                        {ann.body}
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {ann.imageUrl && (
+                        <img
+                          src={ann.imageUrl}
+                          alt=""
+                          className="h-11 w-14 rounded-md object-cover border border-slate-200 dark:border-teal-500/25 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {ann.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">
+                          {ann.body}
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -2097,6 +2274,72 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
               )}
             </div>
 
+            {/* Optional image for books, articles & guides */}
+            <div className="rounded-lg border border-dashed border-slate-300 dark:border-teal-500/40 bg-white/80 dark:bg-[#0B2420]/70 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <ImageIcon className="h-3.5 w-3.5 text-[#026C52] dark:text-emerald-300" />
+                  <span>
+                    {lang === 'sw'
+                      ? 'Picha ya Kitabu / Makala / Mwongozo (Hiari)'
+                      : 'Cover / Article Image (Optional)'}
+                  </span>
+                </div>
+                <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-semibold cursor-pointer">
+                  {uploadingBookImage ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {uploadingBookImage
+                      ? lang === 'sw'
+                        ? 'Inapakia...'
+                        : 'Uploading...'
+                      : lang === 'sw'
+                        ? 'Pakia Picha'
+                        : 'Upload Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={uploadingBookImage}
+                    onChange={(e) => void handleUploadBookImage(e)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <input
+                type="text"
+                inputMode="url"
+                value={bookDraft.imageUrl || ''}
+                onChange={(e) => setBookDraft((p) => ({ ...p, imageUrl: e.target.value }))}
+                placeholder={
+                  lang === 'sw'
+                    ? 'Au weka kiungo cha picha (hiari, mf. https://...)'
+                    : 'Or paste image URL (optional, e.g. https://...)'
+                }
+                className="w-full h-8 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-2.5 text-[11.5px] text-slate-900 dark:text-white"
+              />
+              {bookDraft.imageUrl && (
+                <div className="flex items-center gap-3 pt-1">
+                  <img
+                    src={bookDraft.imageUrl}
+                    alt=""
+                    className="h-14 w-20 rounded-lg object-cover border border-slate-200 dark:border-teal-500/30 bg-slate-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setBookDraft((p) => ({ ...p, imageUrl: '' }))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>{lang === 'sw' ? 'Ondoa Picha' : 'Remove Image'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <input
               type="text"
               inputMode="url"
@@ -2113,7 +2356,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={saving || uploadingBookFile}
+                disabled={saving || uploadingBookFile || uploadingBookImage}
                 className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-gradient-to-r from-[#026C52] to-[#0D9488] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
@@ -2142,7 +2385,15 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                   key={item.id}
                   className="rounded-lg border border-slate-200 dark:border-teal-500/20 bg-white dark:bg-[#0B2420] px-3 py-2.5 flex items-start justify-between gap-3"
                 >
-                  <div className="min-w-0">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {item.imageUrl && (
+                      <img
+                        src={item.imageUrl}
+                        alt=""
+                        className="h-12 w-16 rounded-md object-cover border border-slate-200 dark:border-teal-500/25 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
                     {(() => {
                       const sec = resolveLibrarySectionType(item);
                       const secLabel = lang === 'sw' ? LIBRARY_SECTION_LABELS[sec].sw : LIBRARY_SECTION_LABELS[sec].en;
@@ -2186,6 +2437,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                         ) : null}
                       </div>
                     )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     {item.fileUrl && (
@@ -2216,6 +2468,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                           descEn: item.descEn || item.descSw,
                           contentSw: item.contentSw || item.contentEn,
                           contentEn: item.contentEn || item.contentSw,
+                          imageUrl: item.imageUrl || '',
                         });
                       }}
                       aria-label={lang === 'sw' ? 'Hariri' : 'Edit'}

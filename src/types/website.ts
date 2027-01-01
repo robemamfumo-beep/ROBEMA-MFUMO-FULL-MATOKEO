@@ -38,6 +38,7 @@ export interface WebsiteLibraryItem {
   contentSw: string;
   contentEn: string;
   url: string;
+  imageUrl?: string;
   fileId?: string;
   fileName?: string;
   fileSize?: number;
@@ -120,9 +121,9 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
       descEn:
         'Simple steps to record student marks, calculate averages, ranks, and grades automatically.',
       contentSw:
-        '1. Ingia kwenye mfumo kupitia kitufe cha Mifumo / Login kwa akaunti ya mwalimu au mkuu wa shule.\n2. Chagua darasa husika (Awali hadi Darasa la VII) na aina ya mtihani (Wiki, Mwezi, Muhula au Mock).\n3. Weka alama kwa kila somo — mfumo unakokotoa jumla, wastani, daraja (A–E) na nafasi mara moja.\n4. Hifadhi mabadiliko; data zinalindwa kwenye seva na nakala ya Google Firestore.',
+        '1. Ingia kwenye mfumo kupitia kitufe cha Mifumo / Login kwa akaunti ya mwalimu au mkuu wa shule.\n2. Chagua darasa au kidato husika (Shule ya Msingi: Awali hadi Darasa la VII · Sekondari: Kidato cha I hadi VI) na aina ya mtihani.\n3. Weka alama kwa kila somo — mfumo unakokotoa jumla, wastani, daraja (A–E / A–F) na nafasi mara moja.\n4. Hifadhi mabadiliko; data zinalindwa kwenye seva ya Netfasta na nakala ya Firebase.',
       contentEn:
-        '1. Sign in via Systems / Login using your teacher or head teacher account.\n2. Select the class (Pre-Primary through Standard VII) and exam type (Weekly, Monthly, Term, or Mock).\n3. Enter marks per subject — totals, averages, grades (A–E), and rankings update automatically.\n4. Save changes; records are protected on the server and backed up to Google Firestore.',
+        '1. Sign in via Systems / Login using your teacher or head teacher account.\n2. Select the class or form (Primary: Pre-Primary–Standard VII · Secondary: Form I–VI) and exam type.\n3. Enter marks per subject — totals, averages, grades (A–E / A–F), and rankings update automatically.\n4. Save changes; records are protected on the Netfasta server and backed up to Firebase.',
       url: '',
     },
     {

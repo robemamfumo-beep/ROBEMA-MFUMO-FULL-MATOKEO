@@ -82,6 +82,7 @@ function hasCustomLibraryData(s: WebsiteSettings): boolean {
   return s.library.some(
     (item) =>
       Boolean(item.url && item.url.trim()) ||
+      Boolean(item.imageUrl && item.imageUrl.trim()) ||
       Boolean(item.fileUrl && item.fileUrl.trim()) ||
       Boolean(item.className && item.className.trim()) ||
       (item.sectionType && item.sectionType !== 'miongozo') ||
@@ -194,6 +195,7 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
             contentSw: cleanStr(r.contentSw, 6000),
             contentEn: cleanStr(r.contentEn, 6000),
             url: cleanUrl(r.url),
+            ...(cleanUrl(r.imageUrl) ? { imageUrl: cleanUrl(r.imageUrl) } : {}),
             ...(fileId && fileUrl
               ? {
                   fileId,
