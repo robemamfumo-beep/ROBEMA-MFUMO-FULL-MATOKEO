@@ -14,6 +14,7 @@ import {
   Info,
   Link2,
   Lock,
+  Mail,
   Map as MapIcon,
   MapPin,
   Megaphone,
@@ -203,6 +204,7 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
   const phone1 = siteSettings.contact.phone1 || '0676625503';
   const phone2 = siteSettings.contact.phone2 || '0783432534';
   const whatsappDisplay = siteSettings.contact.whatsapp || '0783432534';
+  const contactEmail = (siteSettings.contact.email || 'info@robemamfumo.site').trim();
   const whatsappIntl = toWhatsappIntl(whatsappDisplay);
   const libraryItems =
     siteSettings.library && siteSettings.library.length > 0
@@ -1588,6 +1590,17 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                         <span>{lang === 'sw' ? 'Pakua' : 'Download'}</span>
                       </a>
                     )}
+                    {item.url && (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#F5A623] hover:bg-[#e59613] text-[#0b1f1c] text-[12px] font-bold transition-colors"
+                      >
+                        <span>{lang === 'sw' ? 'Fungua Kiungo' : 'Open Link'}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1798,13 +1811,17 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
                         </>
                       )}
                     </div>
-                    {siteSettings.contact.email && (
-                      <div className="mt-1.5 text-[13px] text-slate-600">
-                        {siteSettings.contact.email}
-                      </div>
+                    {contactEmail && (
+                      <a
+                        href={`mailto:${contactEmail}`}
+                        className="mt-2 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#025c47] hover:text-[#014737] hover:underline break-all"
+                      >
+                        <Mail className="w-4 h-4 shrink-0" />
+                        <span>{contactEmail}</span>
+                      </a>
                     )}
                     {siteSettings.contact.address && (
-                      <div className="mt-0.5 text-[12.5px] text-slate-500">
+                      <div className="mt-1 text-[12.5px] text-slate-500">
                         {siteSettings.contact.address}
                       </div>
                     )}
@@ -1984,6 +2001,18 @@ export const PublicWebsiteHome: React.FC<PublicWebsiteHomeProps> = ({
               >
                 {whatsappDisplay}
               </a>
+              {contactEmail && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <a
+                    href={`mailto:${contactEmail}`}
+                    className="hover:text-emerald-300 break-all"
+                  >
+                    {contactEmail}
+                  </a>
+                </>
+              )}
             </div>
           </div>
 

@@ -5639,7 +5639,7 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
     return val.replace(/\u0000/g, '').trim().slice(0, maxLen);
   };
   const cleanSiteUrl = (val: unknown): string => {
-    const raw = cleanSiteText(val, 500);
+    const raw = cleanSiteText(val, 2000);
     if (!raw) return '';
     if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
     try {
@@ -5829,7 +5829,7 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
         phone1: cleanPhoneText(contactRaw.phone1) || '0676625503',
         phone2: cleanPhoneText(contactRaw.phone2) || '0783432534',
         whatsapp: cleanPhoneText(contactRaw.whatsapp) || '0783432534',
-        email: cleanSiteText(contactRaw.email, 160),
+        email: cleanSiteText(contactRaw.email, 160) || 'info@robemamfumo.site',
         address: cleanSiteText(contactRaw.address, 220),
       },
       images: {
@@ -5881,7 +5881,10 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
   });
 
   // ================= DIGITAL LIBRARY FILE UPLOAD & DOWNLOAD =================
-  const LIBRARY_MAX_FILE_BYTES = 8 * 1024 * 1024; // 8 MB decoded max (fits cleanly inside 15 MB JSON limit)
+  const LIBRARY_MAX_FILE_BYTES = 400 * 1024 * 1024; // 400 MB max on Netfasta SSD
+  const LIBRARY_CHUNK_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB recommended client chunk size
+  const LIBRARY_CHUNK_MAX_BYTES = 8 * 1024 * 1024; // 8 MB hard limit per chunk
+  const LIBRARY_UPLOADS_DIR = path.resolve(LIBRARY_FILES_DIR, '.uploads');
   const ALLOWED_LIBRARY_EXT_MIME = new Map<string, string>([
     ['pdf', 'application/pdf'],
     ['doc', 'application/msword'],
@@ -5890,6 +5893,8 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
     ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
     ['ppt', 'application/vnd.ms-powerpoint'],
     ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    ['odt', 'application/vnd.oasis.opendocument.text'],
+    ['rtf', 'application/rtf'],
     ['txt', 'text/plain; charset=utf-8'],
     ['csv', 'text/csv; charset=utf-8'],
     ['epub', 'application/epub+zip'],
@@ -5906,6 +5911,15 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
     mimeType: string;
     sizeBytes: number;
     uploadedAt: string;
+  }
+
+  interface PendingLibraryUploadMeta {
+    uploadId: string;
+    originalName: string;
+    ext: string;
+    mimeType: string;
+    totalSize: number;
+    createdAt: number;
   }
 
   const readLibraryFilesIndex = (): StoredLibraryFileMeta[] => {
@@ -5928,6 +5942,7 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
   };
 
   const isValidLibraryFileId = (id: string) => /^libfile_[a-zA-Z0-9_-]{6,64}$/.test(id);
+  const isValidLibraryUploadId = (id: string) => /^libup_[a-zA-Z0-9_-]{8,64}$/.test(id);
 
   const sanitizeDownloadFileName = (rawName: string, fallbackExt: string): string => {
     const base = path.basename(rawName || '').replace(/[\r\n"\\/:*?<>|\u0000-\u001f]+/g, '_').trim();
@@ -5938,6 +5953,251 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
     return cleaned;
   };
 
+  const cleanupStaleLibraryUploads = () => {
+    try {
+      if (!fs.existsSync(LIBRARY_UPLOADS_DIR)) return;
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      for (const entry of fs.readdirSync(LIBRARY_UPLOADS_DIR)) {
+        const p = path.resolve(LIBRARY_UPLOADS_DIR, entry);
+        if (!p.startsWith(LIBRARY_UPLOADS_DIR + path.sep)) continue;
+        try {
+          const stat = fs.statSync(p);
+          if (stat.isFile() && stat.mtimeMs < cutoff) {
+            fs.unlinkSync(p);
+          }
+        } catch {
+          // ignore individual cleanup errors
+        }
+      }
+    } catch {
+      // ignore cleanup failures
+    }
+  };
+
+  const removePendingUploadFiles = (uploadId: string) => {
+    const partPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.part`);
+    const metaPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.meta.json`);
+    if (partPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep) && fs.existsSync(partPath)) {
+      try {
+        fs.unlinkSync(partPath);
+      } catch {
+        // ignore
+      }
+    }
+    if (metaPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep) && fs.existsSync(metaPath)) {
+      try {
+        fs.unlinkSync(metaPath);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  // Chunked binary streaming upload (supports up to 400 MB without exhausting Node.js RAM)
+  app.post('/api/admin/library-files/init', requireAuth, requireSuperAdmin, (req, res) => {
+    try {
+      cleanupStaleLibraryUploads();
+      const body = (req.body || {}) as {
+        fileName?: unknown;
+        totalSize?: unknown;
+      };
+      const rawName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
+      const totalSize = Number(body.totalSize);
+      if (!rawName || !Number.isFinite(totalSize) || totalSize <= 0) {
+        res.status(400).json({ error: 'Chagua faili sahihi la kupakia.' });
+        return;
+      }
+      if (totalSize > LIBRARY_MAX_FILE_BYTES) {
+        res.status(413).json({ error: 'Ukubwa wa faili usizidi 400 MB.' });
+        return;
+      }
+      const ext = (path.extname(rawName).replace(/^\./, '').toLowerCase() || '').slice(0, 12);
+      const allowedMime = ALLOWED_LIBRARY_EXT_MIME.get(ext);
+      if (!allowedMime) {
+        res.status(400).json({
+          error:
+            'Aina hii ya faili hairuhusiwi. Tumia PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), ODT, RTF, TXT, CSV, EPUB au picha (PNG/JPG/WEBP).',
+        });
+        return;
+      }
+      if (!fs.existsSync(LIBRARY_UPLOADS_DIR)) {
+        fs.mkdirSync(LIBRARY_UPLOADS_DIR, { recursive: true });
+      }
+      const uploadId = `libup_${Date.now()}_${crypto.randomBytes(8).toString('hex')}`;
+      const partPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.part`);
+      const metaPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.meta.json`);
+      if (
+        !partPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep) ||
+        !metaPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep)
+      ) {
+        res.status(400).json({ error: 'Njia ya faili si sahihi.' });
+        return;
+      }
+      const pending: PendingLibraryUploadMeta = {
+        uploadId,
+        originalName: sanitizeDownloadFileName(rawName, ext),
+        ext,
+        mimeType: allowedMime,
+        totalSize: Math.round(totalSize),
+        createdAt: Date.now(),
+      };
+      fs.writeFileSync(partPath, Buffer.alloc(0));
+      atomicWriteJsonFile(metaPath, JSON.stringify(pending, null, 2));
+      res.json({ ok: true, uploadId, chunkSize: LIBRARY_CHUNK_SIZE_BYTES, maxBytes: LIBRARY_MAX_FILE_BYTES });
+    } catch (err) {
+      console.error('Failed to init chunked library upload:', err);
+      res.status(500).json({ error: 'Imeshindikana kuanzisha upakiaji wa faili kwenye seva.' });
+    }
+  });
+
+  app.put(
+    '/api/admin/library-files/chunk/:uploadId',
+    requireAuth,
+    requireSuperAdmin,
+    express.raw({ type: 'application/octet-stream', limit: LIBRARY_CHUNK_MAX_BYTES }),
+    (req, res) => {
+      try {
+        const uploadId = String(req.params.uploadId || '').trim();
+        if (!isValidLibraryUploadId(uploadId)) {
+          res.status(400).json({ error: 'Kitambulisho cha upakiaji si sahihi.' });
+          return;
+        }
+        const metaPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.meta.json`);
+        const partPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.part`);
+        if (
+          !metaPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep) ||
+          !partPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep) ||
+          !fs.existsSync(metaPath) ||
+          !fs.existsSync(partPath)
+        ) {
+          res.status(404).json({ error: 'Kipindi cha upakiaji hakijapatikana au kimeisha.' });
+          return;
+        }
+        const pending = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as PendingLibraryUploadMeta;
+        const chunk = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        if (chunk.length === 0) {
+          res.status(400).json({ error: 'Sehemu ya faili (chunk) ni tupu.' });
+          return;
+        }
+        if (chunk.length > LIBRARY_CHUNK_MAX_BYTES) {
+          res.status(413).json({ error: 'Sehemu ya faili ni kubwa mno.' });
+          return;
+        }
+        const offset = Number(req.query.offset);
+        if (!Number.isFinite(offset) || offset < 0) {
+          res.status(400).json({ error: 'Nafasi ya chunk (offset) si sahihi.' });
+          return;
+        }
+        const currentSize = fs.statSync(partPath).size;
+        // Tolerate idempotent retry if client re-sends a chunk that was already written
+        if (offset + chunk.length <= currentSize) {
+          res.json({ ok: true, receivedBytes: currentSize });
+          return;
+        }
+        if (offset !== currentSize) {
+          res.status(409).json({
+            error: 'Mpangilio wa sehemu za faili haukuendana. Jaribu kupakia tena.',
+            receivedBytes: currentSize,
+          });
+          return;
+        }
+        const nextSize = currentSize + chunk.length;
+        if (nextSize > pending.totalSize || nextSize > LIBRARY_MAX_FILE_BYTES) {
+          removePendingUploadFiles(uploadId);
+          res.status(413).json({ error: 'Ukubwa wa faili umezidi kiwango kinachoruhusiwa (400 MB).' });
+          return;
+        }
+        fs.appendFileSync(partPath, chunk);
+        res.json({ ok: true, receivedBytes: nextSize });
+      } catch (err) {
+        console.error('Failed to write library upload chunk:', err);
+        res.status(500).json({ error: 'Hitilafu wakati wa kuandika sehemu ya faili kwenye seva.' });
+      }
+    }
+  );
+
+  app.post('/api/admin/library-files/complete/:uploadId', requireAuth, requireSuperAdmin, (req, res) => {
+    try {
+      const uploadId = String(req.params.uploadId || '').trim();
+      if (!isValidLibraryUploadId(uploadId)) {
+        res.status(400).json({ error: 'Kitambulisho cha upakiaji si sahihi.' });
+        return;
+      }
+      const metaPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.meta.json`);
+      const partPath = path.resolve(LIBRARY_UPLOADS_DIR, `${uploadId}.part`);
+      if (
+        !metaPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep) ||
+        !partPath.startsWith(LIBRARY_UPLOADS_DIR + path.sep) ||
+        !fs.existsSync(metaPath) ||
+        !fs.existsSync(partPath)
+      ) {
+        res.status(404).json({ error: 'Kipindi cha upakiaji hakijapatikana.' });
+        return;
+      }
+      const pending = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as PendingLibraryUploadMeta;
+      if (!ALLOWED_LIBRARY_EXT_MIME.has(pending.ext)) {
+        removePendingUploadFiles(uploadId);
+        res.status(400).json({ error: 'Aina ya faili hairuhusiwi.' });
+        return;
+      }
+      const finalSize = fs.statSync(partPath).size;
+      if (finalSize !== pending.totalSize || finalSize <= 0 || finalSize > LIBRARY_MAX_FILE_BYTES) {
+        removePendingUploadFiles(uploadId);
+        res.status(400).json({ error: 'Faili halijakamilika kupakiwa. Tafadhali jaribu tena.' });
+        return;
+      }
+      const fileId = `libfile_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+      const diskPath = path.resolve(LIBRARY_FILES_DIR, `${fileId}.${pending.ext}`);
+      if (!diskPath.startsWith(LIBRARY_FILES_DIR + path.sep)) {
+        removePendingUploadFiles(uploadId);
+        res.status(400).json({ error: 'Njia ya faili si sahihi.' });
+        return;
+      }
+      fs.renameSync(partPath, diskPath);
+      try {
+        fs.unlinkSync(metaPath);
+      } catch {
+        // ignore
+      }
+      const meta: StoredLibraryFileMeta = {
+        id: fileId,
+        originalName: sanitizeDownloadFileName(pending.originalName, pending.ext),
+        ext: pending.ext,
+        mimeType: ALLOWED_LIBRARY_EXT_MIME.get(pending.ext) || 'application/octet-stream',
+        sizeBytes: finalSize,
+        uploadedAt: new Date().toISOString(),
+      };
+      const files = readLibraryFilesIndex().filter((f) => f.id !== fileId);
+      files.unshift(meta);
+      writeLibraryFilesIndex(files);
+
+      res.json({
+        ok: true,
+        file: {
+          fileId: meta.id,
+          fileName: meta.originalName,
+          fileSize: meta.sizeBytes,
+          fileType: meta.ext,
+          fileUrl: `/api/public/library-files/${meta.id}`,
+        },
+      });
+    } catch (err) {
+      console.error('Failed to finalize library upload:', err);
+      res.status(500).json({ error: 'Imeshindikana kukamilisha uhifadhi wa faili.' });
+    }
+  });
+
+  app.delete('/api/admin/library-files/upload/:uploadId', requireAuth, requireSuperAdmin, (req, res) => {
+    const uploadId = String(req.params.uploadId || '').trim();
+    if (!isValidLibraryUploadId(uploadId)) {
+      res.status(400).json({ error: 'Kitambulisho cha upakiaji si sahihi.' });
+      return;
+    }
+    removePendingUploadFiles(uploadId);
+    res.json({ ok: true });
+  });
+
+  // Legacy single-request base64 upload (kept for small files <= 8 MB)
   app.post('/api/admin/library-files', requireAuth, requireSuperAdmin, (req, res) => {
     try {
       const body = (req.body || {}) as {
@@ -5956,7 +6216,7 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
       if (!allowedMime) {
         res.status(400).json({
           error:
-            'Aina hii ya faili hairuhusiwi. Tumia PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), TXT, CSV, EPUB au picha (PNG/JPG/WEBP).',
+            'Aina hii ya faili hairuhusiwi. Tumia PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), ODT, RTF, TXT, CSV, EPUB au picha (PNG/JPG/WEBP).',
         });
         return;
       }
@@ -5977,8 +6237,10 @@ export async function createApp(options: { listen?: boolean } = {}): Promise<exp
         res.status(400).json({ error: 'Faili ni tupu.' });
         return;
       }
-      if (buffer.length > LIBRARY_MAX_FILE_BYTES) {
-        res.status(413).json({ error: 'Ukubwa wa faili usizidi 8 MB.' });
+      if (buffer.length > LIBRARY_CHUNK_MAX_BYTES) {
+        res.status(413).json({
+          error: 'Kwa faili kubwa zaidi ya 8 MB (hadi 400 MB), tumia upakiaji wa sehemu (/api/admin/library-files/init).',
+        });
         return;
       }
 

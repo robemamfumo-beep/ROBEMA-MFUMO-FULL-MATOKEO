@@ -61,6 +61,11 @@ if (import.meta.env.PROD) {
     true
   );
 
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    void recoverBrokenStylesheet();
+  });
+
   window.addEventListener('load', () => {
     const appCssLinks = Array.from(
       document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="/assets/"]')
@@ -68,9 +73,9 @@ if (import.meta.env.PROD) {
     if (appCssLinks.length === 0) return;
     const anyLoaded = appCssLinks.some((link) => {
       try {
-        return Boolean(link.sheet && link.sheet.cssRules && link.sheet.cssRules.length > 0);
-      } catch {
         return Boolean(link.sheet);
+      } catch {
+        return true;
       }
     });
     if (anyLoaded) {

@@ -71,7 +71,7 @@ export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
     phone1: '0676625503',
     phone2: '0783432534',
     whatsapp: '0783432534',
-    email: '',
+    email: 'info@robemamfumo.site',
     address: '',
   },
   images: {

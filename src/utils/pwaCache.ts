@@ -126,7 +126,7 @@ export function startAppUpdateWatcher(): void {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading || !currentVersion) return;
-      void triggerSafeReload(`sw-${Date.now()}`);
+      void triggerSafeReload(`sw-${currentVersion}`);
     });
   }
 

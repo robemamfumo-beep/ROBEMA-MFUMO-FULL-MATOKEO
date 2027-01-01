@@ -109,8 +109,9 @@ const EMPTY_BOOK: WebsiteLibraryItem = {
 };
 
 const LIBRARY_FILE_ACCEPT =
-  '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.epub,.png,.jpg,.jpeg,.webp';
-const LIBRARY_MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+  '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.rtf,.txt,.csv,.epub,.png,.jpg,.jpeg,.webp';
+const LIBRARY_MAX_UPLOAD_BYTES = 400 * 1024 * 1024;
+const LIBRARY_UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
 
 function formatFileSize(bytes?: number): string {
   if (!bytes || bytes <= 0) return '';
@@ -223,6 +224,13 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   const [bookDraft, setBookDraft] = useState<WebsiteLibraryItem>(EMPTY_BOOK);
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [uploadingBookFile, setUploadingBookFile] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    percent: number;
+    uploadedBytes: number;
+    totalBytes: number;
+  } | null>(null);
+  const uploadAbortRef = React.useRef<AbortController | null>(null);
+  const activeUploadIdRef = React.useRef<string | null>(null);
 
   // Results link editor
   const [resultDraft, setResultDraft] = useState<WebsiteResultLink>(EMPTY_RESULT_LINK);
@@ -243,7 +251,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await loadPublicWebsiteSettingsWithMeta();
+      const res = await loadPublicWebsiteSettingsWithMeta({ forceRefresh: true });
       setSettings(res.settings);
       setQuotaExceeded(res.quotaExceeded);
     } catch {
@@ -292,27 +300,32 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
         return false;
       }
       setSettings(result.settings);
-      if (result.savedToCloud) {
+      if (result.savedToServer) {
+        if (result.savedToCloud) {
+          setQuotaExceeded(false);
+        }
+        onNotify(
+          successMsg ||
+            (lang === 'sw'
+              ? result.savedToCloud
+                ? 'Imehifadhiwa kwenye seva ya Netfasta na nakala ya Firebase.'
+                : 'Imehifadhiwa kwenye seva ya Netfasta.'
+              : result.savedToCloud
+                ? 'Saved to Netfasta server and backed up to Firebase.'
+                : 'Saved to Netfasta server.'),
+          'success'
+        );
+      } else if (result.savedToCloud) {
         setQuotaExceeded(false);
         onNotify(
           successMsg ||
             (lang === 'sw'
-              ? 'Mipangilio ya tovuti imehifadhiwa kwenye Cloud.'
-              : 'Website settings saved to Cloud.'),
+              ? 'Imehifadhiwa kwenye nakala ya Firebase (seva ya Netfasta haikufikiwa).'
+              : 'Saved to Firebase backup (Netfasta server unreachable).'),
           'success'
         );
       } else if (result.error) {
-        if (result.error.toLowerCase().includes('quota')) {
-          setQuotaExceeded(true);
-        }
         onNotify(result.error, 'error');
-      } else {
-        onNotify(
-          lang === 'sw'
-            ? 'Imehifadhiwa kwa muda tu — unganisha Google Cloud hapa chini ili idumu kwenye tovuti.'
-            : 'Saved temporarily — connect Google Cloud below so it persists permanently online.',
-          'error'
-        );
       }
       return true;
     } catch {
@@ -493,6 +506,18 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       return;
     }
 
+    const rawBookUrl = bookDraft.url.trim();
+    const normalizedBookUrl = rawBookUrl ? normalizeResultUrl(rawBookUrl) : '';
+    if (rawBookUrl && !normalizedBookUrl) {
+      onNotify(
+        isSw
+          ? 'Kiungo cha kitabu si sahihi. Weka URL sahihi (mfano: https://drive.google.com/...).'
+          : 'Invalid book link. Please enter a valid URL (e.g. https://drive.google.com/...).',
+        'error'
+      );
+      return;
+    }
+
     const activeCategory = (isSw ? bookDraft.categorySw : bookDraft.categoryEn).trim();
     const activeDesc = (isSw ? bookDraft.descSw : bookDraft.descEn).trim();
     const activeContent = (isSw ? bookDraft.contentSw : bookDraft.contentEn).trim();
@@ -512,7 +537,7 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       descEn: isSw ? bookDraft.descEn.trim() || activeDesc : activeDesc,
       contentSw: isSw ? activeContent : bookDraft.contentSw.trim() || activeContent,
       contentEn: isSw ? bookDraft.contentEn.trim() || activeContent : activeContent,
-      url: bookDraft.url.trim(),
+      url: normalizedBookUrl,
       ...(bookDraft.fileId && bookDraft.fileUrl
         ? {
             fileId: bookDraft.fileId,
@@ -544,32 +569,52 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
     }
   };
 
+  const handleCancelLibraryUpload = () => {
+    uploadAbortRef.current?.abort();
+    const pendingId = activeUploadIdRef.current;
+    activeUploadIdRef.current = null;
+    if (pendingId) {
+      void fetch(`/api/admin/library-files/upload/${encodeURIComponent(pendingId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      }).catch(() => {});
+    }
+  };
+
   const handleUploadLibraryFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size <= 0) {
+      onNotify(lang === 'sw' ? 'Faili ni tupu.' : 'Selected file is empty.', 'error');
+      return;
+    }
     if (file.size > LIBRARY_MAX_UPLOAD_BYTES) {
       onNotify(
         lang === 'sw'
-          ? 'Ukubwa wa faili usizidi 8 MB.'
-          : 'File size must not exceed 8 MB.',
+          ? 'Ukubwa wa faili usizidi 400 MB.'
+          : 'File size must not exceed 400 MB.',
         'error'
       );
       return;
     }
 
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     setUploadingBookFile(true);
-    try {
-      const dataBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error('Failed to read file'));
-        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-        reader.readAsDataURL(file);
-      });
+    setUploadProgress({ percent: 0, uploadedBytes: 0, totalBytes: file.size });
+    let createdUploadId: string | null = null;
 
-      const res = await fetch('/api/admin/library-files', {
+    try {
+      // 1. Initialize chunked upload session on Netfasta server
+      const initRes = await fetch('/api/admin/library-files/init', {
         method: 'POST',
         credentials: 'include',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken}`,
@@ -577,10 +622,110 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
         },
         body: JSON.stringify({
           fileName: file.name,
-          dataBase64,
+          totalSize: file.size,
         }),
       });
-      const json = (await res.json().catch(() => ({}))) as {
+      const initJson = (await initRes.json().catch(() => ({}))) as {
+        error?: string;
+        uploadId?: string;
+        chunkSize?: number;
+      };
+      if (!initRes.ok || !initJson.uploadId) {
+        onNotify(
+          initJson.error ||
+            (lang === 'sw'
+              ? 'Imeshindikana kuanzisha upakiaji wa faili kwenye seva ya Netfasta.'
+              : 'Failed to start file upload on Netfasta server.'),
+          'error'
+        );
+        return;
+      }
+
+      createdUploadId = initJson.uploadId;
+      activeUploadIdRef.current = createdUploadId;
+      const chunkSize =
+        typeof initJson.chunkSize === 'number' && initJson.chunkSize >= 256 * 1024
+          ? Math.min(initJson.chunkSize, 8 * 1024 * 1024)
+          : LIBRARY_UPLOAD_CHUNK_BYTES;
+
+      // 2. Stream binary chunks sequentially with automatic retry
+      let offset = 0;
+      while (offset < file.size) {
+        if (controller.signal.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        const end = Math.min(offset + chunkSize, file.size);
+        const blob = file.slice(offset, end);
+        let chunkOk = false;
+        let lastErr = '';
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const chunkRes = await fetch(
+              `/api/admin/library-files/chunk/${encodeURIComponent(createdUploadId)}?offset=${offset}`,
+              {
+                method: 'PUT',
+                credentials: 'include',
+                signal: controller.signal,
+                headers: {
+                  'Content-Type': 'application/octet-stream',
+                  Authorization: `Bearer ${authToken}`,
+                  'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: blob,
+              }
+            );
+            const chunkJson = (await chunkRes.json().catch(() => ({}))) as {
+              error?: string;
+              receivedBytes?: number;
+            };
+            if (chunkRes.ok) {
+              offset = typeof chunkJson.receivedBytes === 'number' ? chunkJson.receivedBytes : end;
+              chunkOk = true;
+              break;
+            }
+            if (chunkRes.status === 409 && typeof chunkJson.receivedBytes === 'number') {
+              offset = chunkJson.receivedBytes;
+              chunkOk = true;
+              break;
+            }
+            lastErr = chunkJson.error || `HTTP ${chunkRes.status}`;
+            if (chunkRes.status >= 400 && chunkRes.status < 500 && chunkRes.status !== 408 && chunkRes.status !== 429) {
+              break;
+            }
+          } catch (err) {
+            if (controller.signal.aborted) throw err;
+            lastErr = err instanceof Error ? err.message : String(err);
+          }
+          await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+        }
+
+        if (!chunkOk) {
+          throw new Error(lastErr || 'Chunk upload failed');
+        }
+
+        const pct = Math.min(99, Math.round((offset / file.size) * 100));
+        setUploadProgress({
+          percent: pct,
+          uploadedBytes: offset,
+          totalBytes: file.size,
+        });
+      }
+
+      // 3. Finalize upload on Netfasta SSD
+      const doneRes = await fetch(
+        `/api/admin/library-files/complete/${encodeURIComponent(createdUploadId)}`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          signal: controller.signal,
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        }
+      );
+      const doneJson = (await doneRes.json().catch(() => ({}))) as {
         error?: string;
         file?: {
           fileId: string;
@@ -590,18 +735,19 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
           fileUrl: string;
         };
       };
-      if (!res.ok || !json.file) {
-        onNotify(
-          json.error ||
+      if (!doneRes.ok || !doneJson.file) {
+        throw new Error(
+          doneJson.error ||
             (lang === 'sw'
-              ? 'Imeshindikana kupakia faili kwenye seva.'
-              : 'Failed to upload file to server.'),
-          'error'
+              ? 'Imeshindikana kukamilisha uhifadhi wa faili.'
+              : 'Failed to finalize uploaded file.')
         );
-        return;
       }
 
-      const uploaded = json.file;
+      const uploaded = doneJson.file;
+      activeUploadIdRef.current = null;
+      createdUploadId = null;
+      setUploadProgress({ percent: 100, uploadedBytes: file.size, totalBytes: file.size });
       setBookDraft((p) => {
         const nextTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
         return {
@@ -617,19 +763,37 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
       });
       onNotify(
         lang === 'sw'
-          ? `Faili limepakiwa: ${uploaded.fileName}. Bonyeza "Ongeza kwenye Maktaba" au "Hifadhi Mabadiliko" kulichapisha.`
-          : `File uploaded: ${uploaded.fileName}. Click "Add to Library" or "Update Item" to publish it.`,
+          ? `Faili limepakiwa kwenye Netfasta: ${uploaded.fileName} (${formatFileSize(uploaded.fileSize)}). Bonyeza "Ongeza kwenye Maktaba" au "Hifadhi Mabadiliko" kulichapisha.`
+          : `File uploaded to Netfasta: ${uploaded.fileName} (${formatFileSize(uploaded.fileSize)}). Click "Add to Library" or "Update Item" to publish it.`,
         'success'
       );
-    } catch {
-      onNotify(
-        lang === 'sw'
-          ? 'Hitilafu wakati wa kupakia faili.'
-          : 'Error uploading file.',
-        'error'
-      );
+    } catch (err) {
+      if (createdUploadId) {
+        void fetch(`/api/admin/library-files/upload/${encodeURIComponent(createdUploadId)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        }).catch(() => {});
+      }
+      if (controller.signal.aborted) {
+        onNotify(lang === 'sw' ? 'Upakiaji umeghairiwa.' : 'Upload cancelled.', 'error');
+      } else {
+        onNotify(
+          (err instanceof Error && err.message) ||
+            (lang === 'sw'
+              ? 'Hitilafu wakati wa kupakia faili.'
+              : 'Error uploading file.'),
+          'error'
+        );
+      }
     } finally {
+      uploadAbortRef.current = null;
+      activeUploadIdRef.current = null;
       setUploadingBookFile(false);
+      setUploadProgress(null);
     }
   };
 
@@ -829,16 +993,16 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
         </div>
       )}
 
-      {!cloudUser && (
-        <div className="rounded-xl border border-amber-300/80 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-amber-900 dark:text-amber-100 leading-relaxed max-w-xl">
-            <span className="font-bold">
-              {lang === 'sw' ? 'Google Cloud haijaunganishwa:' : 'Google Cloud not connected:'}
-            </span>{' '}
-            {lang === 'sw'
-              ? 'Unganisha akaunti yako ya Google ya Admin ili link za matokeo na mipangilio ya tovuti zihifadhiwe moja kwa moja na kuonekana kwa wote.'
-              : 'Connect your admin Google account so results links and website settings are saved permanently and visible to everyone.'}
-          </div>
+      <div className="rounded-xl border border-emerald-300/70 dark:border-emerald-500/35 bg-emerald-50/80 dark:bg-emerald-950/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs text-emerald-950 dark:text-emerald-100 leading-relaxed max-w-2xl">
+          <span className="font-bold">
+            {lang === 'sw' ? 'Hifadhi Kuu: Seva ya Netfasta.' : 'Primary Storage: Netfasta Server.'}
+          </span>{' '}
+          {lang === 'sw'
+            ? 'Vitabu, faili kubwa (hadi 400 MB), link na mipangilio ya tovuti vinahifadhiwa moja kwa moja kwenye Netfasta. Firebase inatumika kwa barua pepe za Google (Sign-In) na nakala ya akiba (backup).'
+            : 'Books, large files (up to 400 MB), links, and website settings are saved directly on Netfasta. Firebase handles Google email sign-in and optional backup.'}
+        </div>
+        {!cloudUser && (
           <button
             type="button"
             onClick={() => void handleConnectCloud()}
@@ -850,10 +1014,10 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
             ) : (
               <Cloud className="h-3.5 w-3.5" />
             )}
-            <span>{lang === 'sw' ? 'Unganisha Google' : 'Connect Google'}</span>
+            <span>{lang === 'sw' ? 'Unganisha Google (Hiari)' : 'Connect Google (Optional)'}</span>
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Segmented Tabs */}
       <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#061A16] border border-slate-200 dark:border-teal-500/25">
@@ -1681,38 +1845,63 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
                   <Upload className="h-3.5 w-3.5 text-[#026C52] dark:text-emerald-300" />
                   <span>
                     {lang === 'sw'
-                      ? 'Pakia Faili la Kitabu / Makala / Mwongozo (hadi 8 MB)'
-                      : 'Upload Book / Article / Guide File (max 8 MB)'}
+                      ? 'Pakia Faili la Kitabu / Makala / Mwongozo (hadi 400 MB — Netfasta)'
+                      : 'Upload Book / Article / Guide File (max 400 MB — Netfasta)'}
                   </span>
                 </div>
-                <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#026C52] hover:bg-[#015540] text-white text-[11px] font-bold cursor-pointer">
-                  {uploadingBookFile ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="h-3.5 w-3.5" />
+                <div className="flex items-center gap-2">
+                  {uploadingBookFile && (
+                    <button
+                      type="button"
+                      onClick={handleCancelLibraryUpload}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-300 text-[11px] font-semibold hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>{lang === 'sw' ? 'Ghairi' : 'Cancel'}</span>
+                    </button>
                   )}
-                  <span>
-                    {uploadingBookFile
-                      ? lang === 'sw'
-                        ? 'Inapakia...'
-                        : 'Uploading...'
-                      : lang === 'sw'
-                        ? 'Chagua Faili'
-                        : 'Choose File'}
-                  </span>
-                  <input
-                    type="file"
-                    accept={LIBRARY_FILE_ACCEPT}
-                    disabled={uploadingBookFile}
-                    onChange={(e) => void handleUploadLibraryFile(e)}
-                    className="hidden"
-                  />
-                </label>
+                  <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#026C52] hover:bg-[#015540] text-white text-[11px] font-bold cursor-pointer">
+                    {uploadingBookFile ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {uploadingBookFile
+                        ? lang === 'sw'
+                          ? `Inapakia ${uploadProgress?.percent ?? 0}%`
+                          : `Uploading ${uploadProgress?.percent ?? 0}%`
+                        : lang === 'sw'
+                          ? 'Chagua Faili'
+                          : 'Choose File'}
+                    </span>
+                    <input
+                      type="file"
+                      accept={LIBRARY_FILE_ACCEPT}
+                      disabled={uploadingBookFile}
+                      onChange={(e) => void handleUploadLibraryFile(e)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
+              {uploadingBookFile && uploadProgress && (
+                <div className="space-y-1">
+                  <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-[#026C52] transition-all duration-200"
+                      style={{ width: `${uploadProgress.percent}%` }}
+                    />
+                  </div>
+                  <div className="text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
+                    {formatFileSize(uploadProgress.uploadedBytes)} / {formatFileSize(uploadProgress.totalBytes)} ({uploadProgress.percent}%)
+                  </div>
+                </div>
+              )}
               <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
                 {lang === 'sw'
-                  ? 'Aina zinazokubaliwa: PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), TXT, CSV, EPUB, PNG/JPG/WEBP. Zinahifadhiwa moja kwa moja kwenye seva ili watumiaji wapakue.'
-                  : 'Accepted: PDF, Word, Excel, PowerPoint, TXT, CSV, EPUB, PNG/JPG/WEBP. Stored directly on the server for visitors to download.'}
+                  ? 'Aina zinazokubaliwa: PDF, Word (.doc/.docx), Excel (.xls/.xlsx), PowerPoint (.ppt/.pptx), ODT, RTF, TXT, CSV, EPUB, PNG/JPG/WEBP hadi 400 MB. Faili linapakiwa kwa vipande salama moja kwa moja kwenye seva yako ya Netfasta.'
+                  : 'Accepted: PDF, Word, Excel, PowerPoint, ODT, RTF, TXT, CSV, EPUB, PNG/JPG/WEBP up to 400 MB. Uploaded safely in chunks directly to your Netfasta server.'}
               </p>
 
               {bookDraft.fileUrl && bookDraft.fileName && (
@@ -1752,13 +1941,14 @@ export const WebsiteSettingsPanel: React.FC<WebsiteSettingsPanelProps> = ({
             </div>
 
             <input
-              type="url"
+              type="text"
+              inputMode="url"
               value={bookDraft.url}
               onChange={(e) => setBookDraft((p) => ({ ...p, url: e.target.value }))}
               placeholder={
                 lang === 'sw'
-                  ? 'Kiungo cha nje cha PDF / Google Drive (hiari, https://...)'
-                  : 'External PDF / Drive link (optional, https://...)'
+                  ? 'Kiungo cha nje cha PDF / Google Drive (hiari, mfano: https://drive.google.com/...)'
+                  : 'External PDF / Drive link (optional, e.g. https://drive.google.com/...)'
               }
               className="w-full h-9 rounded-lg border border-slate-300 dark:border-teal-500/35 bg-white dark:bg-[#0B2420] px-3 text-xs text-slate-900 dark:text-white"
             />

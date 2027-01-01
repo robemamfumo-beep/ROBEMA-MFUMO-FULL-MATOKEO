@@ -72,9 +72,23 @@ function writeCachedSettings(settings: WebsiteSettings): void {
   }
 }
 
+const DEFAULT_LIBRARY_IDS = new Set(['marks-entry', 'a5-reports', 'qr-verification', 'parent-portal']);
+
+function hasCustomLibraryData(s: WebsiteSettings): boolean {
+  if (!Array.isArray(s.library)) return false;
+  if (s.library.length !== DEFAULT_WEBSITE_SETTINGS.library.length) return true;
+  return s.library.some(
+    (item) =>
+      Boolean(item.url && item.url.trim()) ||
+      Boolean(item.fileUrl && item.fileUrl.trim()) ||
+      !DEFAULT_LIBRARY_IDS.has(item.id)
+  );
+}
+
 function hasCustomWebsiteData(s: WebsiteSettings): boolean {
   return (
     (Array.isArray(s.resultLinks) && s.resultLinks.length > 0) ||
+    hasCustomLibraryData(s) ||
     Boolean(s.noticeBanner.titleSw.trim() || s.noticeBanner.titleEn.trim()) ||
     Boolean(s.noticeBanner.bodySw.trim() || s.noticeBanner.bodyEn.trim()) ||
     Boolean(s.images.heroImage || s.images.aboutImage)
@@ -94,7 +108,7 @@ function cleanStr(val: unknown, maxLen: number): string {
 }
 
 function cleanUrl(val: unknown): string {
-  const raw = cleanStr(val, 500);
+  const raw = cleanStr(val, 2000);
   if (!raw) return '';
   if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
   try {
@@ -218,7 +232,7 @@ function normalizeWebsiteSettings(raw: unknown): WebsiteSettings {
       phone1: cleanStr(contactRaw.phone1, 24) || '0676625503',
       phone2: cleanStr(contactRaw.phone2, 24) || '0783432534',
       whatsapp: cleanStr(contactRaw.whatsapp, 24) || '0783432534',
-      email: cleanStr(contactRaw.email, 160),
+      email: cleanStr(contactRaw.email, 160) || 'info@robemamfumo.site',
       address: cleanStr(contactRaw.address, 220),
     },
     images: {
@@ -244,11 +258,20 @@ export interface LoadWebsiteSettingsResult {
   settings: WebsiteSettings;
   quotaExceeded: boolean;
   fromCache: boolean;
+  source?: 'netfasta' | 'firebase' | 'cache' | 'default';
+}
+
+function parseIsoTime(val?: string): number {
+  if (!val) return 0;
+  const ms = Date.parse(val);
+  return Number.isFinite(ms) ? ms : 0;
 }
 
 /**
- * Loads public website settings with a 5-minute browser cache to protect Firestore free-tier
- * read quota, falling back to /api/public/website-settings and stale cache if Firestore hits 429.
+ * Loads public website settings with **Netfasta Server** as primary storage so books,
+ * uploaded files, links, and notices persist reliably without hitting Firestore quota.
+ * Falls back to (or rescues older custom library/link items from) Firebase Firestore
+ * and local cache if the server copy is missing or empty.
  */
 export async function loadPublicWebsiteSettingsWithMeta(options?: {
   forceRefresh?: boolean;
@@ -259,25 +282,11 @@ export async function loadPublicWebsiteSettingsWithMeta(options?: {
     cached &&
     Date.now() - cached.savedAt < WEBSITE_SETTINGS_CACHE_TTL_MS
   ) {
-    return { settings: cached.settings, quotaExceeded: false, fromCache: true };
+    return { settings: cached.settings, quotaExceeded: false, fromCache: true, source: 'cache' };
   }
 
-  let quotaExceeded = false;
-  try {
-    const snap = await getDoc(doc(db, PUBLIC_WEBSITE_COLLECTION, PUBLIC_WEBSITE_DOC_ID));
-    if (snap.exists()) {
-      const normalized = normalizeWebsiteSettings(snap.data());
-      writeCachedSettings(normalized);
-      return { settings: normalized, quotaExceeded: false, fromCache: false };
-    }
-  } catch (err) {
-    if (isFirestoreQuotaError(err)) {
-      quotaExceeded = true;
-    } else if (!isTransientFirestoreOfflineError(err)) {
-      console.warn('Firestore publicWebsite read skipped, falling back to API:', err);
-    }
-  }
-
+  // 1. PRIMARY: Netfasta Server API (/api/public/website-settings)
+  let serverSettings: WebsiteSettings | null = null;
   try {
     const res = await fetch('/api/public/website-settings', {
       headers: { Accept: 'application/json' },
@@ -287,31 +296,107 @@ export async function loadPublicWebsiteSettingsWithMeta(options?: {
     if (res.ok && ct.toLowerCase().includes('application/json')) {
       const data = (await res.json()) as { settings?: WebsiteSettings };
       if (data.settings) {
-        const apiSettings = normalizeWebsiteSettings(data.settings);
-        // Never overwrite richer cached cloud data with empty ephemeral API defaults on quota error
-        if (quotaExceeded && cached && hasCustomWebsiteData(cached.settings) && !hasCustomWebsiteData(apiSettings)) {
-          return { settings: cached.settings, quotaExceeded: true, fromCache: true };
-        }
-        if (hasCustomWebsiteData(apiSettings)) {
-          writeCachedSettings(apiSettings);
-        }
-        return { settings: apiSettings, quotaExceeded, fromCache: false };
+        serverSettings = normalizeWebsiteSettings(data.settings);
       }
     }
   } catch {
-    // Fallback below
+    // Fall through to Firestore backup / cache
+  }
+
+  // If Netfasta already has custom data and we aren't forcing a rescue merge, return immediately!
+  if (serverSettings && hasCustomWebsiteData(serverSettings) && hasCustomLibraryData(serverSettings)) {
+    writeCachedSettings(serverSettings);
+    return { settings: serverSettings, quotaExceeded: false, fromCache: false, source: 'netfasta' };
+  }
+
+  // 2. SECONDARY: Firebase Firestore backup (only read when Netfasta is unreachable or missing custom library/data)
+  let quotaExceeded = false;
+  let cloudSettings: WebsiteSettings | null = null;
+  try {
+    const snap = await getDoc(doc(db, PUBLIC_WEBSITE_COLLECTION, PUBLIC_WEBSITE_DOC_ID));
+    if (snap.exists()) {
+      cloudSettings = normalizeWebsiteSettings(snap.data());
+    }
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      quotaExceeded = true;
+    } else if (!isTransientFirestoreOfflineError(err)) {
+      console.warn('Firestore backup read skipped:', err);
+    }
+  }
+
+  if (serverSettings && cloudSettings) {
+    const serverTime = parseIsoTime(serverSettings.updatedAt);
+    const cloudTime = parseIsoTime(cloudSettings.updatedAt);
+    // Preserve custom library items / result links / images from whichever store holds them
+    const merged: WebsiteSettings = {
+      ...(cloudTime > serverTime && !hasCustomWebsiteData(serverSettings)
+        ? cloudSettings
+        : serverSettings),
+      contact:
+        serverSettings.contact.email || serverSettings.contact.address || serverTime >= cloudTime
+          ? serverSettings.contact
+          : cloudSettings.contact,
+      images: {
+        heroImage: serverSettings.images.heroImage || cloudSettings.images.heroImage,
+        aboutImage: serverSettings.images.aboutImage || cloudSettings.images.aboutImage,
+      },
+      noticeBanner:
+        serverSettings.noticeBanner.titleSw || serverSettings.noticeBanner.bodySw
+          ? serverSettings.noticeBanner
+          : cloudSettings.noticeBanner,
+      library: hasCustomLibraryData(serverSettings)
+        ? serverSettings.library
+        : hasCustomLibraryData(cloudSettings)
+          ? cloudSettings.library
+          : serverSettings.library,
+      resultLinks:
+        serverSettings.resultLinks.length > 0
+          ? serverSettings.resultLinks
+          : cloudSettings.resultLinks,
+      updatedAt: serverTime >= cloudTime ? serverSettings.updatedAt : cloudSettings.updatedAt,
+    };
+    writeCachedSettings(merged);
+    return {
+      settings: merged,
+      quotaExceeded,
+      fromCache: false,
+      source: hasCustomWebsiteData(serverSettings) ? 'netfasta' : 'firebase',
+    };
+  }
+
+  if (serverSettings) {
+    if (
+      cached &&
+      !hasCustomWebsiteData(serverSettings) &&
+      hasCustomWebsiteData(cached.settings)
+    ) {
+      return { settings: cached.settings, quotaExceeded, fromCache: true, source: 'cache' };
+    }
+    writeCachedSettings(serverSettings);
+    return { settings: serverSettings, quotaExceeded, fromCache: false, source: 'netfasta' };
+  }
+
+  if (cloudSettings) {
+    writeCachedSettings(cloudSettings);
+    return { settings: cloudSettings, quotaExceeded: false, fromCache: false, source: 'firebase' };
   }
 
   if (cached) {
-    return { settings: cached.settings, quotaExceeded, fromCache: true };
+    return { settings: cached.settings, quotaExceeded, fromCache: true, source: 'cache' };
   }
 
-  return { settings: DEFAULT_WEBSITE_SETTINGS, quotaExceeded, fromCache: false };
+  return {
+    settings: DEFAULT_WEBSITE_SETTINGS,
+    quotaExceeded,
+    fromCache: false,
+    source: 'default',
+  };
 }
 
 /**
- * Loads public website settings from Firestore first (persistent across Vercel cold starts),
- * falling back to /api/public/website-settings and cached local copy if quota is exceeded.
+ * Loads public website settings from Netfasta server first, falling back to Firestore backup
+ * and local cache if needed.
  */
 export async function loadPublicWebsiteSettings(): Promise<WebsiteSettings> {
   const result = await loadPublicWebsiteSettingsWithMeta();
@@ -321,64 +406,30 @@ export async function loadPublicWebsiteSettings(): Promise<WebsiteSettings> {
 export interface SaveWebsiteSettingsResult {
   ok: boolean;
   settings?: WebsiteSettings;
+  savedToServer: boolean;
   savedToCloud: boolean;
   error?: string;
 }
 
 /**
- * Saves public website settings durably to Firestore (publicWebsite/main) and mirrors
- * to /api/admin/website-settings (best-effort for local/dev servers).
+ * Saves public website settings durably to **Netfasta Server** (/api/admin/website-settings)
+ * as the primary store, and mirrors metadata to Firebase Firestore as a best-effort backup
+ * when a verified Google email is connected.
  */
 export async function savePublicWebsiteSettings(
   nextSettings: WebsiteSettings,
   authToken: string
 ): Promise<SaveWebsiteSettingsResult> {
   const normalized = normalizeWebsiteSettings(nextSettings);
-  const currentUser = firebaseAuth.currentUser;
-  let savedToCloud = false;
-  let cloudError = '';
 
-  let quotaExceeded = false;
-  if (currentUser && currentUser.emailVerified) {
-    try {
-      const ref = doc(db, PUBLIC_WEBSITE_COLLECTION, PUBLIC_WEBSITE_DOC_ID);
-      const existingSnap = await getDoc(ref);
-      const payloadBase = {
-        id: PUBLIC_WEBSITE_DOC_ID,
-        ownerUid: existingSnap.exists()
-          ? String(existingSnap.data().ownerUid || currentUser.uid)
-          : currentUser.uid,
-        contact: normalized.contact,
-        images: normalized.images,
-        noticeBanner: normalized.noticeBanner,
-        library: normalized.library,
-        resultLinks: normalized.resultLinks,
-        createdAt: existingSnap.exists()
-          ? existingSnap.data().createdAt || serverTimestamp()
-          : serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      await setDoc(ref, payloadBase);
-      savedToCloud = true;
-    } catch (err) {
-      if (isFirestoreQuotaError(err)) {
-        quotaExceeded = true;
-        cloudError =
-          'Kikomo cha bure cha kusoma/kuandika cha Firebase Firestore kwa siku kimeisha (Quota exceeded). Jaribu tena kesho au boresha mpango wa Firebase.';
-      } else {
-        cloudError = err instanceof Error ? err.message : String(err);
-      }
-      console.error('Failed to save publicWebsite to Firestore:', cloudError);
-    }
-  }
-
-  // Also mirror to server API (non-blocking if Firestore succeeded)
-  let serverOk = false;
+  // 1. PRIMARY: Save directly to Netfasta Server SSD
+  let savedToServer = false;
   let serverSettings: WebsiteSettings | undefined;
   let serverError = '';
   try {
     const res = await fetch('/api/admin/website-settings', {
       method: 'PUT',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${authToken}`,
@@ -389,7 +440,7 @@ export async function savePublicWebsiteSettings(
     const ct = res.headers.get('content-type') || '';
     if (res.ok && ct.toLowerCase().includes('application/json')) {
       const data = (await res.json()) as { settings?: WebsiteSettings };
-      serverOk = true;
+      savedToServer = true;
       if (data.settings) {
         serverSettings = normalizeWebsiteSettings(data.settings);
       }
@@ -403,6 +454,57 @@ export async function savePublicWebsiteSettings(
     serverError = err instanceof Error ? err.message : String(err);
   }
 
+  // 2. SECONDARY BACKUP: Mirror metadata to Firebase Firestore (only if verified Google account connected)
+  const currentUser = firebaseAuth.currentUser;
+  let savedToCloud = false;
+  let cloudError = '';
+  if (currentUser && currentUser.emailVerified) {
+    try {
+      const ref = doc(db, PUBLIC_WEBSITE_COLLECTION, PUBLIC_WEBSITE_DOC_ID);
+      const existingSnap = await getDoc(ref);
+      const payloadToMirror = serverSettings || normalized;
+      const payloadBase = {
+        id: PUBLIC_WEBSITE_DOC_ID,
+        ownerUid: existingSnap.exists()
+          ? String(existingSnap.data().ownerUid || currentUser.uid)
+          : currentUser.uid,
+        contact: payloadToMirror.contact,
+        images: payloadToMirror.images,
+        noticeBanner: payloadToMirror.noticeBanner,
+        library: payloadToMirror.library,
+        resultLinks: payloadToMirror.resultLinks,
+        createdAt: existingSnap.exists()
+          ? existingSnap.data().createdAt || serverTimestamp()
+          : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(ref, payloadBase);
+      savedToCloud = true;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        cloudError =
+          'Hifadhi ya akiba ya Firebase imefikia kikomo cha bure kwa siku — data zote zimehifadhiwa salama kwenye Netfasta.';
+      } else {
+        cloudError = err instanceof Error ? err.message : String(err);
+      }
+      console.warn('Firestore backup mirror skipped:', cloudError);
+    }
+  }
+
+  if (savedToServer) {
+    const updated = serverSettings || {
+      ...normalized,
+      updatedAt: new Date().toISOString(),
+    };
+    writeCachedSettings(updated);
+    return {
+      ok: true,
+      settings: updated,
+      savedToServer: true,
+      savedToCloud,
+    };
+  }
+
   if (savedToCloud) {
     const updated = {
       ...normalized,
@@ -412,24 +514,16 @@ export async function savePublicWebsiteSettings(
     return {
       ok: true,
       settings: updated,
+      savedToServer: false,
       savedToCloud: true,
-    };
-  }
-
-  if (serverOk && (!currentUser || quotaExceeded)) {
-    const updated = serverSettings || normalized;
-    writeCachedSettings(updated);
-    return {
-      ok: true,
-      settings: updated,
-      savedToCloud: false,
-      error: cloudError || undefined,
+      error: serverError || undefined,
     };
   }
 
   return {
     ok: false,
+    savedToServer: false,
     savedToCloud: false,
-    error: cloudError || serverError || 'Imeshindikana kuhifadhi mipangilio ya tovuti.',
+    error: serverError || cloudError || 'Imeshindikana kuhifadhi mipangilio ya tovuti.',
   };
 }
